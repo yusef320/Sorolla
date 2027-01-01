@@ -1,0 +1,46 @@
+.sf {
+  position: relative;
+  width: 100%;
+  overflow: hidden;
+}
+.sf iframe {
+  position: absolute;
+  inset: 0 auto auto 0;
+  border: 0;
+  transform-origin: 0 0;
+  display: block;
+  background: transparent;
+}
+.sf-plain {
+  container-type: inline-size;
+  aspect-ratio: 960 / 288;
+  width: 100%;
+  position: relative;
+  display: flex;
+  overflow: hidden;
+}
+.sf-plain strong {
+  align-self: end;
+  width: 50%;
+  padding: 4cqw;
+  font-size: clamp(16px, 7cqw, 68px);
+  font-weight: var(--ui-weight-strong);
+  line-height: 1.02;
+  letter-spacing: -0.035em;
+  overflow: hidden;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+}
+.sf-plain > span {
+  position: absolute;
+  inset: 0 0 0 50%;
+  display: flex;
+  align-items: stretch;
+  gap: 1.6cqw;
+  padding: 3cqw 3cqw 3cqw 0;
+}
+.sf-plain i {
+  flex: 1;
+  height: auto;
+  min-width: 0;
+}

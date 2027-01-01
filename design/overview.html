@@ -1,0 +1,355 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Sorolla · Visual reference</title>
+  <link rel="icon" href="brand/favicon.png" />
+  <link rel="stylesheet" href="tokens.css" />
+  <link rel="stylesheet" href="components.css" />
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: auto;
+      max-width: 1120px;
+      padding: 32px 4% 40px;
+      color: var(--ui-text);
+      background: var(--ui-panel);
+      font: var(--type-body);
+      -webkit-font-smoothing: antialiased;
+    }
+    header,
+    section > div:first-child,
+    nav {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    a {
+      color: var(--ui-blue);
+      text-decoration: none;
+    }
+    header {
+      margin-bottom: 28px;
+    }
+    section {
+      padding: 21px 0;
+      border-top: 1px solid var(--ui-border);
+    }
+    h2 {
+      font: var(--type-heading);
+      letter-spacing: var(--tracking-heading);
+      margin: 0;
+    }
+    small,
+    code {
+      font: var(--type-caption);
+      color: var(--ui-muted);
+    }
+    code {
+      font-family: var(--ui-mono);
+      font-size: 11px;
+    }
+    section > div:first-child {
+      margin-bottom: 16px;
+    }
+    #symbols,
+    #effort,
+    #blues,
+    #neutrals {
+      display: grid;
+      grid-template-columns: repeat(11, 1fr);
+    }
+    #effort {
+      grid-template-columns: repeat(7, 1fr);
+      background: var(--ui-subtle);
+      border-radius: 14px;
+      padding: 6px 0;
+      margin-top: 12px;
+    }
+    #symbols a,
+    #effort a {
+      display: grid;
+      place-items: center;
+      align-content: center;
+      gap: 7px;
+      min-height: 71px;
+      font-size: 12px;
+      color: var(--ui-secondary);
+      border-radius: 10px;
+    }
+    #symbols a:hover,
+    #effort a:hover {
+      background: var(--ui-selection);
+      color: var(--ui-blue);
+    }
+    img {
+      display: block;
+    }
+    #symbols img,
+    #effort img {
+      width: 26px;
+      height: 26px;
+      opacity: 0.86;
+    }
+    [data-theme='dark'] :is(#symbols, #effort) img {
+      filter: invert(1);
+    }
+    #blues,
+    #neutrals {
+      grid-template-columns: repeat(6, 1fr);
+    }
+    #neutrals {
+      margin-top: 14px;
+    }
+    .swatch {
+      font-weight: 500;
+      font-size: 13px;
+    }
+    .swatch span {
+      display: block;
+      margin-bottom: 6px;
+      height: 58px;
+      box-shadow: inset 0 0 0 1px #80808020;
+    }
+    #neutrals span {
+      height: 30px;
+    }
+    .swatch:first-child span {
+      border-radius: 10px 0 0 10px;
+    }
+    .swatch:last-child span {
+      border-radius: 0 10px 10px 0;
+    }
+    .swatch code {
+      margin-left: 7px;
+    }
+    #samples {
+      container-type: inline-size;
+    }
+    .sample {
+      display: grid;
+      align-items: center;
+      grid-template-columns: 13% 41% 28% 18%;
+      border-top: 1px solid var(--ui-border);
+      padding: 10px 0;
+      gap: 0;
+    }
+    .sample code {
+      text-align: right;
+    }
+    .sample small:first-child {
+      color: var(--ui-secondary);
+      font-weight: 500;
+    }
+    #type {
+      padding-bottom: 0;
+    }
+    @media (max-width: 980px) {
+      #symbols {
+        grid-template-columns: repeat(8, 1fr);
+      }
+      .swatch code {
+        display: block;
+        margin: 0;
+      }
+      .sample {
+        grid-template-columns: 14% 38% 27% 21%;
+      }
+    }
+    @media (max-width: 740px) {
+      #symbols {
+        grid-template-columns: repeat(5, 1fr);
+      }
+      #effort {
+        grid-template-columns: repeat(4, 1fr);
+      }
+      #blues,
+      #neutrals {
+        grid-template-columns: repeat(3, 1fr);
+        gap: 10px 0;
+      }
+      .sample {
+        grid-template-columns: 1fr auto;
+        gap: 4px;
+      }
+      .sample span {
+        grid-row: 1;
+        grid-column: 1/-1;
+      }
+      .sample small:nth-child(3) {
+        grid-column: 1;
+      }
+      .sample code {
+        grid-row: 3;
+        grid-column: 2;
+      }
+      .swatch:nth-child(3) span {
+        border-radius: 0 10px 10px 0;
+      }
+      .swatch:nth-child(4) span {
+        border-radius: 10px 0 0 10px;
+      }
+    }
+    @media (max-width: 480px) {
+      body {
+        padding-top: 18px;
+      }
+      #symbols {
+        grid-template-columns: repeat(4, 1fr);
+      }
+      #symbols a,
+      #effort a {
+        font-size: 11px;
+      }
+      .so-brand {
+        font-size: 23px;
+      }
+      nav {
+        font-size: 12px;
+      }
+      .so-button {
+        font-size: 12px;
+        padding: 0 9px;
+      }
+    }
+    @media (max-width: 360px) {
+      #symbols {
+        grid-template-columns: repeat(3, 1fr);
+      }
+    }
+  </style>
+  <header>
+    <a class="so-brand" href="index.html"><img src="brand/sailboat.webp" alt="" />Sorolla</a>
+    <nav>
+      <a href="index.html">Design library</a
+      ><button type="button" class="so-button" id="theme">Dark mode</button>
+    </nav>
+  </header>
+  <section id="palette">
+    <div>
+      <h2>Sorolla Blue</h2>
+      <small>Primary · #0D6AAE</small>
+    </div>
+    <div id="blues"></div>
+    <div id="neutrals"></div>
+  </section>
+  <section id="type">
+    <div>
+      <h2>Typography</h2>
+      <small>Weight · size / line height in px</small>
+    </div>
+    <div id="samples"></div>
+  </section>
+  <section id="icons">
+    <div>
+      <h2>Interface icons</h2>
+      <small>44 tools · 7 thinking levels</small>
+    </div>
+    <div id="symbols"></div>
+    <div id="effort"></div>
+  </section>
+  <script src="catalog.js"></script>
+  <script>
+    const el = (id) => document.getElementById(id)
+    function colors() {
+      const style = getComputedStyle(document.documentElement)
+      for (const [id, pairs] of Object.entries({
+        blues: {
+          blue: 'Link',
+          'action-hover': 'Hover',
+          action: 'Primary',
+          focus: 'Focus',
+          selection: 'Selection',
+          tint: 'Tint',
+        },
+        neutrals: {
+          text: 'Ink',
+          secondary: 'Secondary',
+          muted: 'Muted',
+          border: 'Divider',
+          bg: 'Canvas',
+          panel: 'Panel',
+        },
+      })) {
+        el(id).innerHTML = Object.entries(pairs)
+          .map(([k, label]) => {
+            const key = '--ui-' + k
+            return (
+              '<div class="swatch" title="' +
+              key +
+              '"><span style="background:var(' +
+              key +
+              ')"></span>' +
+              label +
+              '<code>' +
+              style.getPropertyValue(key).trim().toUpperCase() +
+              '</code></div>'
+            )
+          })
+          .join('')
+      }
+    }
+    colors()
+    el('theme').onclick = () => {
+      const dark = document.documentElement.dataset.theme !== 'dark'
+      document.documentElement.dataset.theme = dark ? 'dark' : 'light'
+      el('theme').textContent = dark ? 'Light mode' : 'Dark mode'
+      colors()
+    }
+    const samples = [
+      ['display', 'Display', 'Valencia at dusk', 'Iowan Old Style', '400 · 30–49 / 1.14×'],
+      ['wordmark', 'Sidebar', 'Sorolla', 'New York / Iowan Old Style', '600 · 24 / 24'],
+      ['webmark', 'Web logo', 'Sorolla', 'New York / Iowan Old Style', '600 · 29 / 29'],
+      ['heading', 'Heading', 'Design systems', 'Iowan Old Style', '500 · 20 / 26'],
+      ['body', 'Body', 'Refine the layout for mobile.', 'System sans · SF Pro on Mac', '400 · 14 / 21'],
+      ['control', 'Control', 'Create design', 'System sans', '500 · 14 / 14'],
+      ['ui', 'Interface', 'Recent projects', 'System sans', '400 · 13 / normal'],
+      ['caption', 'Caption', 'Updated just now', 'System sans', '400 · 12 / 16'],
+      ['code', 'Code', 'const blue = "#0D6AAE"', 'System mono · Menlo fallback', '400 · 12 / 22'],
+    ]
+    el('samples').innerHTML = samples
+      .map(
+        ([key, label, example, family, spec]) =>
+          '<div class="sample" title="--type-' +
+          key +
+          '"><small>' +
+          label +
+          '</small><span style="font:var(--type-' +
+          key +
+          ');letter-spacing:var(--tracking-' +
+          (key === 'webmark' ? 'wordmark' : key) +
+          ',normal)">' +
+          example +
+          '</span><small>' +
+          family +
+          '</small><code>' +
+          spec +
+          '</code></div>',
+      )
+      .join('')
+    function symbol(name, label) {
+      const file = 'icons/' + name + '.svg'
+      return (
+        '<a download href="' +
+        file +
+        '"><img alt="" src="' +
+        file +
+        '">' +
+        label[0].toUpperCase() +
+        label.slice(1).replaceAll('-', ' ') +
+        '</a>'
+      )
+    }
+    el('symbols').innerHTML = icons
+      .filter((n) => !n.startsWith('effort-'))
+      .map((n) => symbol(n, { x: 'Close', 'rotate-cw': 'Rotate', 'file-code': 'Code file' }[n] || n))
+      .join('')
+    el('effort').innerHTML = ['default', 'minimal', 'low', 'medium', 'high', 'extra-high', 'max']
+      .map((n) => symbol('effort-' + n, n))
+      .join('')
+  </script>
+</html>

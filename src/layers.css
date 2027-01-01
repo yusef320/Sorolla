@@ -1,0 +1,41 @@
+.layer-part,
+.layer-marquee {
+  position: absolute;
+  pointer-events: none;
+  outline: 1px solid #2875ef;
+  background: #2875ef0c;
+}
+.layer-marquee {
+  z-index: 4;
+  background: #2875ef15;
+}
+.outline.layer-multi {
+  outline: 1px dashed var(--blue);
+}
+.outline.layer-locked {
+  outline: 1px dashed #646870;
+}
+.outline .layer-unlock {
+  pointer-events: auto;
+  position: absolute;
+  top: -11px;
+  right: -11px;
+  width: 23px;
+  min-width: 23px;
+  height: 23px;
+  padding: 0;
+  background: #fff;
+  color: #363b43;
+  border: 1px solid #dfe0e3;
+  box-shadow: 0 1px 5px #171a2121;
+  cursor: pointer;
+}
+.outline .layer-unlock:not(:disabled):hover {
+  background: var(--blue);
+  color: white;
+  border-color: var(--blue);
+}
+.layer-unlock svg.lucide {
+  width: 13px;
+  height: 13px;
+}

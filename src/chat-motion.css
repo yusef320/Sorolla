@@ -1,0 +1,22 @@
+/* Commit the new layout immediately. Only the arriving contents animate,
+   so the canvas never has to resize per tick or wait for a window snapshot. */
+@media (prefers-reduced-motion: no-preference) {
+  .body > .sidebar {
+    animation: panel-arrive 135ms cubic-bezier(0.2, 0.75, 0.25, 1);
+  }
+  @keyframes panel-arrive {
+    from {
+      opacity: 0.65;
+    }
+  }
+  .chat-collapse svg,
+  .chat-reopen svg {
+    transition: translate 150ms ease-out;
+  }
+  .chat-collapse:hover svg {
+    translate: -1px 0;
+  }
+  .chat-reopen:hover svg {
+    translate: 1px 0;
+  }
+}

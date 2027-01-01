@@ -1,0 +1,134 @@
+.import-drop {
+  display: grid;
+  justify-items: center;
+  gap: 14px;
+  padding: 26px 12px 24px;
+  background: var(--ui-subtle);
+  border: 1px dashed #c9cbd1;
+  border-radius: var(--ui-radius-panel);
+  font-weight: var(--ui-weight-medium);
+  transition:
+    background-color 140ms,
+    border-color 140ms;
+}
+
+.import-drop.over {
+  background: #edf5ff;
+  border-color: var(--blue);
+}
+
+.import-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.import-art {
+  display: flex;
+  padding-bottom: 4px;
+}
+
+.import-art svg {
+  width: 40px;
+  height: 46px;
+  padding: 5px;
+  color: #777f91;
+  background: white;
+  border-radius: var(--ui-radius);
+  border: 1px solid #e0e1e6;
+  box-shadow: 0 2px 4px #18283a0e;
+  transform: rotate(-10deg);
+}
+
+.import-art svg + svg {
+  margin-left: -10px;
+  color: #2471d6;
+  transform: translateY(3px) rotate(9deg);
+}
+
+.import-design p {
+  margin: 14px 2px 0;
+  line-height: 1.5;
+  color: #65676e;
+}
+
+.import-design [role='alert'] {
+  margin: 12px 2px 0;
+  color: #b13636;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .import-art svg {
+    transition: transform 160ms ease;
+  }
+
+  .import-drop.over .import-art svg:first-child {
+    transform: translate(-4px, -2px) rotate(-15deg);
+  }
+
+  .import-drop.over .import-art svg + svg {
+    transform: translate(4px, -2px) rotate(15deg);
+  }
+
+  .import-drop button svg {
+    animation: import-spin 850ms linear infinite;
+  }
+
+  @keyframes import-spin {
+    to {
+      transform: rotate(360deg);
+    }
+  }
+}
+.nd-import {
+  text-align: center;
+}
+.nd-import .import-design {
+  padding: 14px;
+  background: var(--nd-paper);
+  box-shadow:
+    0 0 0 1px var(--nd-rule),
+    0 12px 36px #19313d12;
+  border-radius: 26px;
+}
+.nd-import .import-drop {
+  border-radius: 16px;
+  padding: 30px 12px;
+  background: transparent;
+  border-color: var(--nd-rule);
+  color: var(--nd-ink);
+}
+.nd-import .import-drop.over {
+  background: var(--ui-selection);
+  border-color: var(--ui-blue);
+}
+.nd-import .import-design p {
+  color: var(--ui-secondary);
+  font-size: 12px;
+  margin: 12px 4px 0;
+}
+.nd-import > button {
+  --back-paper: rgb(from var(--nd-paper) r g b / 1);
+  background: var(--back-paper);
+  color: var(--nd-ink);
+  margin: 16px auto 0;
+  border-radius: var(--ui-radius-button);
+  padding: 0 16px;
+  height: 36px;
+}
+.nd-import > button:enabled:hover {
+  background: color-mix(in srgb, var(--back-paper), var(--nd-ink) 6%);
+}
+.nd-import > button:enabled:active {
+  background: color-mix(in srgb, var(--back-paper), var(--nd-ink) 11%);
+}
+
+.import-formats {
+  display: grid;
+  gap: 2px;
+  margin: -5px 0 4px;
+  color: var(--ui-secondary);
+  font: 13px/1.5 var(--ui-font);
+  text-wrap: balance;
+}

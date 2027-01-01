@@ -1,0 +1,161 @@
+/* One layout for every export: what you get on the left, choices on the
+   right. The title bar and action bar come from .modal. */
+.modal:has(.xs-panes) {
+  width: min(760px, 94vw);
+}
+.xs-panes {
+  display: grid;
+  grid-template-columns: 276px minmax(0, 1fr);
+  margin: -20px -20px 0;
+}
+.xs-panes:last-child {
+  margin-bottom: -20px;
+}
+.xs-side {
+  min-width: 0;
+  padding: 20px;
+  border-right: 1px solid var(--ui-border);
+  background: var(--ui-subtle);
+}
+.xs-main {
+  min-width: 0;
+  padding: 18px 20px 20px;
+}
+.xs-preview {
+  display: grid;
+  place-items: center;
+  min-height: 133px;
+  margin-bottom: 16px;
+  color: var(--ui-muted);
+}
+.xs-preview:has(> svg) {
+  border-radius: var(--ui-radius);
+  background: var(--ui-fill);
+}
+.xs-preview img,
+.xs-paper {
+  display: block;
+  max-width: 100%;
+  max-height: 260px;
+  overflow: hidden;
+  border-radius: 6px;
+  background: white;
+  box-shadow:
+    0 0 0 1px #17222b14,
+    0 4px 14px #17222b1f;
+}
+.xs-paper > div {
+  width: max-content;
+  transform-origin: 0 0;
+  pointer-events: none;
+}
+.xs-side > strong {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 14px;
+  font-weight: var(--ui-weight-strong);
+}
+.xs-facts {
+  margin: 10px 0 0;
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+}
+.xs-facts > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 5px 0;
+}
+.xs-facts dt {
+  color: var(--ui-muted);
+}
+.xs-facts dd {
+  margin: 0;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.xs-main h3 {
+  margin: 0 0 8px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12.5px;
+  font-weight: var(--ui-weight-strong);
+  color: var(--ui-secondary);
+}
+.xs-group {
+  overflow: hidden;
+  border: 1px solid var(--ui-border);
+  border-radius: 12px;
+}
+.xs-group + h3 {
+  margin-top: 18px;
+}
+.xs-group > * + * {
+  border-top: 1px solid var(--ui-border);
+}
+
+/* Formats that save straight away */
+.xs-group > button {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 12px;
+  width: 100%;
+  height: 54px;
+  padding: 0 14px;
+  border-radius: 0;
+  text-align: left;
+}
+.xs-group > button:focus-visible {
+  outline-offset: -2px;
+}
+.xs-group > button > svg {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  color: var(--ui-secondary);
+}
+.xs-group > button > svg:last-child {
+  width: 15px;
+  height: 15px;
+  color: var(--ui-muted);
+}
+.xs-group > button:enabled:hover > svg:last-child {
+  color: var(--ui-blue);
+}
+.xs-group > button > span {
+  flex: 1;
+  min-width: 0;
+}
+.xs-group :is(b, small) {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.xs-group b {
+  font-size: 13px;
+  font-weight: var(--ui-weight-medium);
+}
+.xs-group small {
+  margin-top: 2px;
+  font-size: 12px;
+  font-weight: var(--ui-weight-text);
+  color: var(--ui-muted);
+}
+@media (max-width: 700px) {
+  .xs-panes {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .xs-side {
+    display: none;
+  }
+}
+.modal .xs-panes + footer {
+  margin-top: 0;
+}

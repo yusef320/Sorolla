@@ -1,0 +1,661 @@
+/* Soft, tonal clips on quiet rails. Each kind of media has one hue, used for its
+   fill, name and waveform. Yellow is reserved for the clip being edited. */
+.studio-timeline {
+  margin-inline: var(--gutter);
+  display: flex;
+  flex-direction: column;
+  user-select: none;
+  font-variant-numeric: tabular-nums;
+  --st-gutter: 92px;
+  --st-ruler: 26px;
+  --st-radius: 9px;
+  --st-rail: color-mix(in srgb, var(--ui-text) 3.5%, transparent);
+  --st-group: color-mix(in srgb, var(--ui-text) 5%, transparent);
+  --st-film: #dde3e8;
+  --st-film-ink: #3f4d58;
+  --st-audio: var(--ui-audio);
+  --st-audio-ink: var(--ui-audio-ink);
+  --st-text: #d3e6f6;
+  --st-text-ink: #1f557f;
+  --st-wave: var(--ui-audio-wave);
+  --st-pick: #f9bf1e;
+  --st-cursor: #2f3b45;
+}
+html[data-theme='dark'] .studio-timeline {
+  --st-film: #3b464f;
+  --st-film-ink: #dbe4ea;
+  --st-text: #2a485e;
+  --st-text-ink: #c4e1f5;
+  --st-pick: #ffd34d;
+  --st-cursor: #fff;
+}
+
+/* Transport */
+.st-bar {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: 10px;
+  height: 54px;
+}
+.st-bar-left,
+.st-playback,
+.st-bar-right,
+.st-tools,
+.st-context,
+.st-vol-control,
+.st-tool-trigger {
+  display: flex;
+  align-items: center;
+}
+.st-bar-right {
+  justify-content: flex-end;
+  gap: 2px;
+  margin-right: -9px;
+}
+.st-clock {
+  gap: 5px;
+  font-size: 13px;
+  white-space: nowrap;
+  color: var(--ui-muted);
+}
+.st-clock time {
+  font-weight: var(--ui-weight-medium);
+  color: var(--ui-text);
+}
+.studio-timeline :is(.st-bar, .st-edit) :is(.st-bar-right > button, .st-playback > button),
+.st-edit :is(.st-tools, .st-context, .st-vol-control) > button,
+.st-edit .st-tools .menu > button,
+.st-edit .vc-controls .vc-line .vc-add {
+  height: 28px;
+  min-width: 28px;
+  padding: 0 9px;
+  gap: 6px;
+  border-radius: var(--ui-radius-button);
+  background: transparent;
+  font-size: 12.5px;
+  font-weight: var(--ui-weight-medium);
+  color: var(--ui-secondary);
+}
+.studio-timeline .st-bar :is(.st-bar-right > button, .st-playback > button):enabled:hover,
+.st-edit :is(.st-tools, .st-context, .st-vol-control) > button:enabled:hover,
+.st-edit .st-tools .menu > button:hover,
+.st-edit .st-tools .menu > button[aria-expanded='true'],
+.st-edit .vc-controls .vc-line .vc-add:hover {
+  background: var(--ui-fill);
+  color: var(--ui-text);
+}
+.studio-timeline .st-bar .st-playback > button {
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  color: var(--ui-secondary);
+}
+.studio-timeline .st-bar .st-playback > button.st-play {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  color: var(--ui-text);
+  background: var(--ui-fill);
+}
+.studio-timeline .st-bar .st-playback > button.st-play:enabled:hover {
+  background: var(--ui-fill-hover);
+}
+.st-playback {
+  gap: 6px;
+}
+.st-playback > button:not(.st-play) svg {
+  fill: currentColor;
+}
+.st-playback > button.st-play svg {
+  width: 21px;
+  height: 21px;
+}
+
+/* Editing tools, then whatever applies to the selection */
+.st-edit {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  height: 34px;
+  margin-bottom: 8px;
+}
+.st-tools {
+  gap: 1px;
+  padding: 2px;
+  border-radius: 10px;
+  background: var(--st-group);
+}
+.st-tool-trigger {
+  gap: 6px;
+}
+.st-tool-trigger[data-active],
+.st-edit .st-tools > button[aria-pressed='true'] {
+  color: var(--ui-blue);
+}
+.st-tools .vc-controls,
+.st-tools .vc-controls .vc-line {
+  display: contents;
+}
+.st-edit .vc-controls .vc-line .vc-add svg {
+  width: 14px;
+  height: 14px;
+}
+.st-tools .vc-controls .vc-layer-menu {
+  display: none;
+}
+.st-context {
+  gap: 1px;
+  padding: 2px;
+  border-radius: 10px;
+  background: var(--st-group);
+  min-width: 0;
+}
+.st-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-inline: 12px 6px;
+  font-size: 12px;
+  white-space: nowrap;
+  color: var(--ui-muted);
+}
+.st-vol-control {
+  gap: 4px;
+  margin-right: 8px;
+}
+.st-vol-control output {
+  min-width: 38px;
+  margin-left: 5px;
+  font-size: 12px;
+  color: var(--ui-secondary);
+}
+.st-caption-panel {
+  padding: 4px 0 10px;
+}
+.st-caption-panel .vc-controls {
+  margin: 0;
+}
+
+/* Sliders */
+.studio-timeline :is(.st-vol-control, .st-adjust-row) input[type='range'] {
+  appearance: none;
+  width: 104px;
+  height: 18px;
+  margin: 0;
+  padding: 0;
+  border: none;
+  background: transparent;
+  cursor: default;
+  --st-track: color-mix(in srgb, var(--ui-text) 16%, transparent);
+}
+.studio-timeline .st-adjust-row input[type='range'] {
+  width: 100%;
+}
+.studio-timeline input[type='range']::-webkit-slider-runnable-track {
+  height: 4px;
+  border-radius: 2px;
+  background: linear-gradient(to right, var(--ui-action) var(--fill, 0%), var(--st-track) var(--fill, 0%));
+}
+.studio-timeline input[type='range']::-webkit-slider-thumb {
+  appearance: none;
+  width: 16px;
+  height: 16px;
+  margin-top: -6px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow:
+    0 0 0 0.5px #0003,
+    0 1px 3px #0004;
+}
+.studio-timeline input[type='range']:focus-visible {
+  outline: none;
+}
+.studio-timeline input[type='range']:focus-visible::-webkit-slider-thumb {
+  box-shadow:
+    0 0 0 0.5px #0003,
+    0 0 0 3px var(--ui-focus);
+}
+
+/* Adjust popover */
+.st-adjust-pop {
+  width: 264px;
+  padding: 10px 12px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.st-adjust-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 13px;
+}
+.st-adjust-head strong {
+  font-weight: var(--ui-weight-medium);
+}
+.st-adjust-pop .st-adjust-head button {
+  width: auto;
+  height: 24px;
+  padding: 0 8px;
+  font-size: 12px;
+  gap: 4px;
+}
+.studio-timeline .st-adjust-pop .st-adjust-row {
+  display: grid;
+  width: 100%;
+  padding: 0;
+  grid-template-columns: 70px minmax(0, 1fr) 42px;
+  align-items: center;
+  gap: 10px;
+  font-size: 12px;
+  color: var(--ui-secondary);
+}
+.st-adjust-row output {
+  text-align: right;
+  color: var(--ui-muted);
+}
+
+/* Tracks */
+.st-row {
+  display: grid;
+  grid-template-columns: var(--st-gutter) minmax(0, 1fr);
+  min-width: 0;
+}
+.st-tracks-body {
+  position: relative;
+  display: grid;
+  gap: 5px;
+  padding-top: 5px;
+}
+.st-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 2px;
+  padding-right: 8px;
+  min-width: 0;
+}
+.st-track-name {
+  font-size: 12px;
+  color: var(--ui-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.st-header-actions {
+  display: flex;
+}
+.st-header .st-header-actions button,
+.st-header .menu > button {
+  width: 20px;
+  height: 22px;
+  min-width: 20px;
+  padding: 0;
+  border-radius: 5px;
+  color: var(--ui-muted);
+}
+.st-header .st-header-actions button:enabled:hover,
+.st-header .menu > button:hover {
+  color: var(--ui-text);
+  background: var(--ui-fill);
+}
+.st-header .st-header-actions button[aria-pressed='true'] {
+  color: var(--ui-blue);
+}
+.st-mini-add {
+  display: grid;
+  place-items: center;
+}
+
+/* Ruler */
+.st-ruler {
+  position: relative;
+  height: var(--st-ruler);
+  touch-action: none;
+}
+.st-ruler i {
+  position: absolute;
+  bottom: 0;
+  margin: 0;
+  width: 1px;
+  height: 3px;
+  border-radius: 1px;
+  background: color-mix(in srgb, var(--ui-muted) 28%, transparent);
+  pointer-events: none;
+}
+.st-ruler i.st-major {
+  height: 5px;
+  background: color-mix(in srgb, var(--ui-muted) 60%, transparent);
+}
+.st-ruler i span {
+  position: absolute;
+  bottom: 7px;
+  left: 0;
+  font-size: 10.5px;
+  line-height: 13px;
+  font-style: normal;
+  color: var(--ui-muted);
+  white-space: nowrap;
+}
+.st-hover-pill {
+  position: absolute;
+  top: 1px;
+  transform: translateX(-50%);
+  pointer-events: none;
+  z-index: 6;
+}
+.st-hover-pill::after {
+  content: attr(data-time);
+  display: block;
+  padding: 2px 6px;
+  border-radius: 5px;
+  font-size: 10.5px;
+  background: var(--ui-text);
+  color: var(--ui-panel);
+}
+.st-ruler .st-comment-dot {
+  position: absolute;
+  top: 2px;
+  width: 8px;
+  height: 8px;
+  min-width: 8px;
+  padding: 0;
+  border-radius: 50%;
+  transform: translateX(-4px);
+  background: var(--ui-action);
+  box-shadow: 0 0 0 1.5px var(--ui-panel);
+  z-index: 2;
+}
+.st-ruler .st-comment-dot[data-active='true'] {
+  transform: translateX(-4px) scale(1.25);
+}
+
+/* Playhead and range */
+.st-overlay-layer {
+  position: absolute;
+  inset: 0 0 0 var(--st-gutter);
+  pointer-events: none;
+  z-index: 4;
+}
+.st-range-shade {
+  position: absolute;
+  inset-block: 1px -3px;
+  border-radius: 11px;
+  box-shadow: inset 0 0 0 2px var(--st-pick);
+}
+.st-playhead {
+  position: absolute;
+  inset-block: -5px -4px;
+  width: 2px;
+  border-radius: 1px;
+  background: var(--st-cursor);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--ui-panel) 55%, transparent);
+  transform: translateX(-1px);
+}
+.st-playhead::before {
+  content: '';
+  position: absolute;
+  top: -4px;
+  left: -4px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--st-cursor);
+  box-shadow: 0 0 0 1.5px var(--ui-panel);
+}
+
+/* Clips: a solid body with the name along the top and the media beneath */
+.st-lane {
+  position: relative;
+  height: 44px;
+  border-radius: var(--st-radius);
+  background: var(--st-rail);
+  touch-action: none;
+}
+.st-row-video .st-lane {
+  height: 58px;
+}
+.st-row-text .st-lane {
+  height: 26px;
+}
+.studio-timeline .st-block {
+  position: absolute;
+  inset-block: 0;
+  display: block;
+  height: auto;
+  min-width: 0;
+  padding: 0;
+  /* A clear edge keeps clips that touch apart. */
+  border: 0 solid transparent;
+  border-right-width: 1px;
+  border-radius: var(--st-radius);
+  overflow: hidden;
+  text-align: left;
+  color: var(--st-film-ink);
+  background-color: var(--st-film);
+  background-clip: padding-box;
+}
+.studio-timeline .st-block:is(.st-block-audio, .st-block-mix) {
+  color: var(--st-audio-ink);
+  background-color: var(--st-audio);
+}
+.studio-timeline .st-block.st-block-text,
+.studio-timeline .st-block.st-block-text:enabled:is(:hover, :active) {
+  color: var(--st-text-ink);
+  background: var(--st-text) padding-box;
+}
+.st-block-mix {
+  cursor: grab;
+}
+.st-block-mix:active {
+  cursor: grabbing;
+}
+.studio-timeline .st-block:is([data-muted='true'], [data-hidden='true']) {
+  color: var(--ui-muted);
+  background-color: color-mix(in srgb, var(--st-film) 60%, var(--ui-panel));
+}
+.st-block[data-hidden='true'] .st-film,
+.st-block[data-muted='true'] .st-wave-wrap {
+  opacity: 0.4;
+}
+.st-block-label {
+  position: absolute;
+  inset: 2px 9px auto;
+  font-size: 11px;
+  font-weight: var(--ui-weight-medium);
+  line-height: 16px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.st-block-text .st-block-label {
+  top: 0;
+  font-size: 11.5px;
+  line-height: 26px;
+}
+.st-film,
+.st-wave-wrap {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+.st-film > div {
+  position: absolute;
+  inset-block: 0;
+}
+.st-film .mq-filmstrip {
+  inset: 0;
+  height: 100%;
+  border-radius: 0;
+  background: transparent;
+}
+.st-wave-wrap {
+  inset-block: 18px 4px;
+  color: var(--st-wave);
+}
+/* Footage fills its clip. The name fades in over it when the clip is in use. */
+.st-film ~ .st-block-label {
+  color: #fff;
+  text-shadow: 0 1px 2px #0006;
+  opacity: 0;
+  transition: opacity 140ms ease;
+}
+.st-film::after {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto;
+  height: 30px;
+  background: linear-gradient(#0000006b, transparent);
+  opacity: 0;
+  transition: opacity 140ms ease;
+}
+.st-block:is(:hover, :focus-visible, [data-selected='true'], [data-hidden='true']) .st-film::after,
+.st-block:is(:hover, :focus-visible, [data-selected='true'], [data-hidden='true'])
+  .st-film
+  ~ .st-block-label {
+  opacity: 1;
+}
+.st-block[data-hidden='true'] .st-film::after {
+  display: none;
+}
+.st-block[data-hidden='true'] .st-film ~ .st-block-label {
+  color: var(--ui-text);
+  text-shadow: none;
+}
+/* Silence still reads as audio. */
+.st-wave-wrap::before {
+  content: '';
+  position: absolute;
+  inset: calc(50% - 0.5px) 0 auto;
+  height: 1px;
+  background: currentColor;
+  opacity: 0.55;
+}
+.st-wave-wrap svg {
+  width: 100%;
+  height: 100%;
+  fill: currentColor;
+  display: block;
+}
+
+/* Selection frame, with grips at both ends for trimming */
+.st-block[data-selected='true'] {
+  z-index: 2;
+}
+.st-block[data-selected='true']::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 2px var(--st-pick);
+  pointer-events: none;
+  z-index: 2;
+}
+.st-block:focus-visible {
+  outline: 2px solid var(--ui-focus);
+  outline-offset: 1px;
+}
+.st-handle {
+  position: absolute;
+  inset-block: 0;
+  width: 8px;
+  cursor: ew-resize;
+  z-index: 3;
+  opacity: 0;
+  background: #ffffff66;
+}
+.st-handle::after {
+  content: '';
+  position: absolute;
+  inset: calc(50% - 6px) 3px auto;
+  height: 12px;
+  border-radius: 1px;
+  background: #0000004d;
+}
+.st-handle-l {
+  left: 0;
+}
+.st-handle-r {
+  right: 0;
+}
+.st-block:hover .st-handle,
+.st-block[data-selected='true'] .st-handle {
+  opacity: 1;
+}
+.st-block[data-selected='true'] .st-handle {
+  background: var(--st-pick);
+}
+.st-block[data-selected='true'] .st-handle::after {
+  background: #00000059;
+}
+.st-block:is(:hover, [data-selected='true']) .st-handle ~ .st-block-label {
+  inset-inline: 13px;
+}
+
+.st-empty-lane {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--ui-muted);
+}
+.st-empty-lane button {
+  height: 24px;
+  padding: 0 8px;
+  font-size: 12px;
+  border-radius: var(--ui-radius-button);
+  color: var(--ui-blue);
+}
+
+@container video-stage (max-width: 900px) {
+  .st-tools > button span,
+  .st-tool-trigger span,
+  .st-edit .vc-controls .vc-add span {
+    display: none;
+  }
+}
+@container video-stage (max-width: 730px) {
+  .studio-timeline {
+    --st-gutter: 84px;
+  }
+  .st-bar-right button span,
+  .st-clock span,
+  .st-badge {
+    display: none;
+  }
+  .studio-timeline .st-vol-control input[type='range'] {
+    width: 72px;
+  }
+}
+@container video-stage (max-width: 560px) {
+  .st-context > button:not([title^='Clear']) svg {
+    display: none;
+  }
+  .st-edit .st-context > button {
+    padding-inline: 7px;
+  }
+}
+
+@container video-stage (max-width: 480px) {
+  .st-edit {
+    height: auto;
+    min-height: 34px;
+    flex-wrap: wrap;
+    row-gap: 4px;
+  }
+  .st-context {
+    flex-wrap: wrap;
+  }
+}
+@container video-stage (max-height: 650px) {
+  .mq-video-stage .film-editor:has(.st-caption-panel) .mq-player:not(.mq-cinema) {
+    flex-basis: 138px;
+    min-height: 138px;
+  }
+}

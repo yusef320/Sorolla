@@ -1,0 +1,148 @@
+.canvas-annotations,
+.canvas-note-placement {
+  position: absolute;
+  inset: 0;
+  transform-origin: 0 0;
+  z-index: 3;
+}
+.canvas-note-placement {
+  z-index: 4;
+  pointer-events: auto;
+  cursor: crosshair;
+}
+.canvas-heading,
+.canvas-note {
+  position: absolute;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: var(--ui-text);
+  line-height: 1.1;
+  font-weight: 650;
+  letter-spacing: -0.035em;
+  word-spacing: normal;
+}
+.canvas-annotations [data-fill='orange'] {
+  --paper: #ffebd4;
+  --ink: #58371d;
+}
+.canvas-annotations [data-fill='yellow'] {
+  --paper: #fff2b9;
+  --ink: #564218;
+}
+.canvas-annotations [data-fill='green'] {
+  --paper: #d9f3df;
+  --ink: #214e37;
+}
+.canvas-annotations [data-fill='blue'] {
+  --paper: #dbeeff;
+  --ink: #204467;
+}
+.canvas-annotations [data-fill='pink'] {
+  --paper: #ffe1e7;
+  --ink: #672a40;
+}
+.canvas-note {
+  background: var(--paper, var(--ui-panel));
+  color: var(--ink, var(--ui-text));
+  border-radius: 0.8em;
+  padding: 1.1em 1.25em;
+  min-height: 3.6em;
+  line-height: 1.4;
+  font-weight: 400;
+  letter-spacing: normal;
+  box-shadow: 0 0.25em 0.9em #3828120a;
+}
+.canvas-note strong {
+  font-weight: 650;
+}
+.canvas.select [data-annotation] {
+  pointer-events: auto;
+  cursor: grab;
+}
+.canvas.select [data-annotation]:active {
+  cursor: grabbing;
+}
+.canvas-annotations [data-selected='true'] {
+  z-index: 1;
+  outline: var(--note-stroke) solid var(--ui-focus);
+}
+.canvas .canvas-annotations textarea {
+  display: block;
+  field-sizing: content;
+  min-height: 1lh;
+  border: none;
+  border-radius: 0;
+  padding: 0;
+  background: transparent;
+  font: inherit;
+  letter-spacing: inherit;
+  overflow-wrap: anywhere;
+  resize: none;
+  box-shadow: none;
+  overscroll-behavior: contain;
+  cursor: text;
+}
+.canvas-annotations textarea::placeholder {
+  color: inherit;
+  opacity: 0.55;
+}
+.canvas-note-tools {
+  position: absolute;
+  transform-origin: left bottom;
+  display: flex;
+  gap: 1px;
+  padding: 4px;
+  border-radius: var(--ui-radius-panel);
+  background: var(--ui-panel);
+  color: var(--ui-secondary);
+  box-shadow: var(--ui-shadow);
+  font: var(--type-ui);
+  letter-spacing: normal;
+  cursor: default;
+}
+.canvas-note-tools button {
+  padding: 0;
+  width: 26px;
+  min-width: 26px;
+  height: 26px;
+  border-radius: var(--ui-radius);
+}
+.canvas-note-tools button:hover {
+  background: var(--ui-hover);
+}
+.canvas-note-tools button.active {
+  background: var(--ui-selection);
+  color: var(--ui-blue);
+}
+.canvas-note-tools span {
+  display: grid;
+  place-items: center;
+  width: 19px;
+  height: 19px;
+  background: var(--paper);
+  color: var(--ink);
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1px #34130014;
+}
+.canvas-note-tools span svg.lucide {
+  width: 12px;
+  stroke-width: 2.4;
+}
+.canvas-note-width {
+  position: absolute;
+  right: 0;
+  top: 50%;
+  width: 18px;
+  height: 36px;
+  display: grid;
+  place-items: center;
+  cursor: ew-resize;
+}
+.canvas-note-width::before {
+  content: '';
+  width: 6px;
+  height: 20px;
+  border-radius: 4px;
+  border: 1px solid var(--ui-focus);
+  background: var(--ui-panel);
+}

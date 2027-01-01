@@ -1,0 +1,403 @@
+.cp-settings {
+  margin-top: 16px;
+  --account-border: var(--p-edge);
+}
+.cp-settings button {
+  font-size: 12px;
+  font-weight: var(--ui-weight-medium);
+  height: 27px;
+  gap: 5px;
+}
+.cp-account-heading,
+.cp-account-heading > div,
+.cp-account,
+.cp-settings form,
+.cp-ready {
+  display: flex;
+  align-items: center;
+}
+.cp-account-heading {
+  justify-content: space-between;
+  margin-bottom: 10px;
+}
+.cp-account-heading > div {
+  padding: 3px;
+  gap: 1px;
+  border-radius: var(--ui-radius);
+  background: #f0f1f3;
+}
+.cp-account-heading > div button {
+  height: 25px;
+  padding-inline: 12px;
+  color: #60636c;
+  border-radius: var(--ui-radius-small);
+}
+.cp-account-heading > div button[aria-pressed='true'] {
+  background: #fff;
+  color: var(--p-ink);
+  box-shadow:
+    0 1px 3px #1621321c,
+    0 0 0 0.5px #1718270d;
+}
+.cp-account-heading > button {
+  color: var(--p-blue);
+  margin-right: -6px;
+}
+.cp-accounts {
+  border-radius: var(--ui-radius-panel);
+  border: 1px solid var(--account-border);
+  padding: 0 14px;
+}
+.cp-accounts section + section {
+  border-top: 1px solid #efeff1;
+}
+.cp-account {
+  min-height: 56px;
+  gap: 11px;
+}
+.cp-account .cp-mark {
+  flex: 0 0 22px;
+  width: 22px;
+  height: 22px;
+  object-fit: contain;
+}
+.account-name {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
+  flex: 1;
+  gap: 1px;
+}
+.account-name strong,
+.account-name label {
+  font-weight: var(--ui-weight-medium);
+}
+.account-name > :is(label[for], small) {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.cp-account small,
+.cp-settings p,
+.cp-settings .cp-privacy {
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--p-note);
+}
+.cp-account small {
+  font-size: 11.5px;
+}
+.cp-connected-count {
+  color: var(--p-note);
+  margin-left: auto;
+  margin-right: 12px;
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+}
+.cp-account .account-summary {
+  display: flex;
+  align-items: center;
+  flex: 1;
+  min-width: 0;
+  height: 56px;
+  padding: 0;
+  gap: 11px;
+  font-size: 13px;
+  font-weight: var(--ui-weight-text);
+  text-align: left;
+}
+.cp-account .account-summary > svg {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  color: var(--p-note);
+  transition: transform 160ms ease-out;
+}
+.cp-account .account-summary[aria-expanded='true'] > svg {
+  transform: rotate(180deg);
+}
+.cp-account button.account-summary:disabled {
+  opacity: 1;
+}
+.cp-account button.account-summary:not(:disabled):hover {
+  background: transparent;
+}
+.cp-account button.account-summary:not(:disabled):hover :is(strong, svg) {
+  color: var(--p-blue);
+}
+.cp-account .account-count {
+  flex: none;
+  margin-right: 5px;
+}
+.cp-ready,
+.cp-offline {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11.5px;
+  font-weight: var(--ui-weight-text);
+  color: var(--p-note);
+}
+.cp-ready {
+  color: var(--ui-good, #227350);
+}
+.cp-ready::before,
+.cp-offline::before {
+  content: '';
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  box-sizing: border-box;
+}
+.cp-ready::before {
+  background: var(--ui-good, #2e9c69);
+}
+.cp-offline::before {
+  border: 1.5px solid color-mix(in srgb, var(--p-note) 74%, transparent);
+}
+.cp-account :is(.account-details-toggle, .cp-account-action) {
+  flex: 0 0 126px;
+  justify-content: center;
+  font-size: 12px;
+}
+.cp-account .account-details-toggle {
+  background: var(--ui-subtle);
+  color: var(--ui-secondary);
+}
+@media (max-width: 720px) {
+  .cp-connected-count {
+    display: none;
+  }
+  .cp-account {
+    gap: 6px;
+  }
+}
+.cp-account button.cp-account-action {
+  background: var(--ui-tint);
+  color: var(--ui-blue);
+  gap: 3px;
+}
+.cp-account button.cp-account-action[aria-expanded='true'],
+.cp-account button.cp-account-action:not(:disabled):hover {
+  background: var(--ui-selection);
+}
+.account-list {
+  margin: 0 0 14px 33px;
+  padding: 4px;
+  border-radius: var(--ui-radius);
+  background: var(--ui-subtle);
+}
+.account-list button:focus-visible {
+  outline-offset: -2px;
+}
+.pref-line.account-auto-switch {
+  margin: 0 4px 14px 37px;
+  padding: 0;
+}
+.pref-line.account-auto-switch small {
+  font-size: 12px;
+}
+.account-item {
+  display: flex;
+  align-items: center;
+}
+.account-list button {
+  height: 32px;
+  padding-inline: 8px;
+  border-radius: var(--ui-radius-small);
+  font-size: 12.5px;
+}
+.account-list .account-pick {
+  flex: 1;
+  min-width: 0;
+  justify-content: flex-start;
+  gap: 8px;
+  color: var(--p-ink);
+  font-weight: var(--ui-weight-text);
+}
+.account-list .account-pick[aria-pressed='true'] {
+  background: transparent;
+  font-weight: var(--ui-weight-medium);
+}
+.account-list svg {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  color: var(--p-blue);
+}
+.account-pick[aria-pressed='false'] svg {
+  visibility: hidden;
+}
+.account-pick span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.account-pick small {
+  flex: none;
+  color: var(--p-note);
+  font-size: 11.5px;
+  font-weight: var(--ui-weight-text);
+}
+.account-pick em {
+  margin-left: auto;
+  color: var(--p-blue);
+  font-style: normal;
+  font-weight: var(--ui-weight-medium);
+}
+.account-list .account-add {
+  width: 100%;
+  justify-content: flex-start;
+  gap: 8px;
+  color: var(--p-blue);
+}
+.account-list .account-disconnect {
+  flex: none;
+  color: var(--ui-secondary);
+}
+.account-list .account-pick[aria-pressed='false']:enabled:hover,
+.account-list :is(.account-add, .account-disconnect):enabled:hover {
+  background: var(--ui-fill-hover);
+}
+.cp-settings .cp-account-note button {
+  margin-right: 8px;
+  padding-inline: 0;
+  color: var(--p-blue);
+}
+.cp-settings .cp-account-action {
+  white-space: nowrap;
+}
+.preferences-sheet .cp-settings .account-summary[aria-expanded='true'] {
+  background: transparent;
+}
+.cp-settings p {
+  margin: 0 0 10px;
+  overflow-wrap: anywhere;
+}
+.cp-settings .cp-account-note {
+  margin-left: 33px;
+}
+.cp-account-note .cp-spin {
+  margin-right: 6px;
+  vertical-align: -2px;
+}
+.cp-settings form {
+  gap: 7px;
+  margin-bottom: 12px;
+}
+.cp-settings input {
+  flex: 1;
+  min-width: 0;
+  font-size: 12.5px;
+  padding-inline: 9px;
+  height: 29px;
+}
+.cp-settings form button.primary {
+  background: var(--ui-primary);
+  padding-inline: 11px;
+}
+.cp-settings form button.primary:not(:disabled):hover {
+  background: var(--ui-primary-hover);
+}
+.cp-settings .account-remove,
+.cp-settings [role='alert'] {
+  color: #b43a36;
+}
+.cp-settings > [role='alert'],
+.cp-settings .cp-api-cost {
+  color: #595c65;
+  margin: 0 0 11px;
+}
+.cp-settings .cp-privacy {
+  margin-top: 9px;
+}
+.cp-settings .cp-privacy summary {
+  color: #484c55;
+  font-weight: var(--ui-weight-medium);
+  cursor: pointer;
+}
+.cp-settings .cp-privacy[open] summary {
+  margin-bottom: 5px;
+}
+
+.account-quota {
+  display: grid;
+  margin: 0 12px 16px 45px;
+  gap: 5px;
+  color: var(--p-note);
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+}
+.account-quota > div {
+  display: grid;
+  align-items: center;
+  grid-template-columns: auto auto minmax(0, 1fr);
+  gap: 9px;
+}
+.account-quota span:first-child,
+.account-quota small {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.account-quota small {
+  font-size: 11px;
+  text-align: right;
+}
+.account-quota [role='meter'] {
+  color: var(--p-ink);
+  font-weight: var(--ui-weight-medium);
+  text-align: right;
+}
+html[data-theme='dark'] .cp-settings {
+  --account-border: var(--p-edge);
+}
+html[data-theme='dark'] .cp-account-heading > div {
+  background: #191a1f;
+}
+html[data-theme='dark'] .cp-account-heading > div button[aria-pressed='true'] {
+  background: #41434b;
+  color: var(--p-ink);
+}
+html[data-theme='dark'] .cp-account-heading > div button,
+html[data-theme='dark'] .cp-settings :is(.cp-api-cost, .cp-privacy summary) {
+  color: var(--p-note);
+}
+html[data-theme='dark'] .cp-accounts section + section {
+  border-color: var(--p-edge);
+}
+html[data-theme='dark'] .cp-ready {
+  color: var(--ui-good, #80d5ae);
+}
+html[data-theme='dark'] .cp-account button.cp-account-action {
+  background: var(--ui-tint);
+  color: #a7d2ff;
+}
+html[data-theme='dark'] .cp-account button.cp-account-action:not(:disabled):hover {
+  background: var(--ui-selection);
+}
+html[data-theme='dark'] .cp-settings form button.primary {
+  background: var(--ui-primary);
+  color: var(--ui-primary-ink);
+}
+html[data-theme='dark'] .cp-settings :is(.account-remove, [role='alert']) {
+  color: #ff958d;
+}
+
+.cp-privacy summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.cp-privacy summary::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border: solid currentColor;
+  border-width: 0 1.5px 1.5px 0;
+  transform: rotate(-45deg);
+}
+.cp-privacy[open] summary::before {
+  transform: rotate(45deg);
+}

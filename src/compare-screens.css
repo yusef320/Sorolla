@@ -1,0 +1,298 @@
+main.compare-screens {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--ui-bg, #ededed);
+  color: var(--ui-text, #212123);
+  container-type: inline-size;
+}
+.compare-screens svg.lucide {
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+}
+.cmp-header,
+.cmp-controls,
+.cmp-select {
+  display: flex;
+  align-items: center;
+}
+.cmp-header {
+  padding: 12px 16px 6px;
+  gap: 8px;
+  font-size: 12.5px;
+  font-weight: var(--ui-weight-medium);
+}
+.cmp-header > i,
+.cmp-controls > i {
+  background: color-mix(in srgb, currentColor 14%, transparent);
+  height: 16px;
+  width: 1px;
+  flex-shrink: 0;
+}
+.cmp-header > button {
+  height: var(--ui-control-size);
+  gap: 6px;
+  border-radius: var(--ui-radius-button);
+  padding-inline: 11px;
+}
+.cmp-header > button.primary {
+  padding-inline: 14px;
+}
+.cmp-header button[aria-pressed] {
+  color: var(--ui-muted, #666);
+}
+.cmp-header button[aria-pressed='true'] {
+  color: var(--ui-blue, #1965be);
+}
+.cmp-select {
+  position: relative;
+  min-width: 0;
+  gap: 4px;
+  padding: 4px 10px;
+  border-radius: var(--ui-radius-button);
+}
+.cmp-select span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cmp-select:hover {
+  background: var(--ui-hover, #0001);
+}
+.cmp-select:focus-within {
+  outline: 1.5px solid var(--blue);
+  outline-offset: 1px;
+}
+.cmp-select select {
+  position: absolute;
+  inset: 0;
+  min-width: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+}
+.cmp-select svg.lucide {
+  width: 12px;
+  height: 12px;
+  color: var(--ui-secondary, #666);
+}
+.cmp-page {
+  max-width: min(30%, 238px);
+  height: 29px;
+}
+.cmp-family {
+  height: 29px;
+  flex-shrink: 0;
+  gap: 6px;
+  background: var(--ui-hover, #0001);
+}
+.cmp-family svg.lucide:first-child {
+  width: 15px;
+  height: 15px;
+}
+.cmp-family:hover {
+  background: color-mix(in srgb, currentColor 9%, transparent);
+}
+.cmp-stage {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  overflow-anchor: none;
+  container-type: size;
+  display: grid;
+  place-items: safe center;
+  scrollbar-width: thin;
+  overscroll-behavior: contain;
+}
+/* Allow a device edge to reach the center when zooming at the pointer. */
+.cmp-stage[data-pan] {
+  cursor: grab;
+}
+.cmp-stage[data-pan]:active {
+  cursor: grabbing;
+}
+.cmp-stage[data-pan] .cmp-row {
+  padding: 50cqh 50cqw;
+}
+.cmp-row {
+  padding-block: 18px;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  width: max-content;
+}
+.cmp-row.cmp-vertical {
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+}
+.cmp-view {
+  flex-shrink: 0;
+  min-width: 0;
+  container-type: inline-size;
+}
+.cmp-device {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 5px;
+  height: 46px;
+  padding: 0 3px 12px;
+}
+.cmp-device .cmp-select {
+  font-weight: var(--ui-weight-medium);
+  font-size: 12.5px;
+}
+.cmp-device small {
+  color: var(--ui-muted, #666);
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  margin-left: auto;
+  margin-right: 1px;
+}
+.cmp-slot {
+  position: relative;
+  margin-inline: auto;
+}
+.cmp-screen {
+  position: absolute;
+  transform-origin: 0 0;
+}
+.cmp-screen iframe {
+  border-radius: inherit;
+  pointer-events: auto;
+}
+.cmp-screen:focus-within {
+  outline: 2px solid var(--blue);
+  outline-offset: -2px;
+}
+.cmp-controls {
+  margin: 6px auto 18px;
+  padding: 4px;
+  gap: 2px;
+  border-radius: var(--ui-radius-bar);
+  background: var(--ui-panel, #fff);
+  box-shadow: var(--ui-shadow);
+}
+.cmp-controls button {
+  height: var(--ui-control-size);
+  min-width: var(--ui-control-size);
+  font-size: 12px;
+  font-weight: var(--ui-weight-medium);
+  font-variant-numeric: tabular-nums;
+}
+.cmp-controls button.cmp-percent {
+  min-width: 54px;
+}
+.cmp-controls svg.lucide {
+  width: 15px;
+  height: 15px;
+}
+.cmp-controls > i {
+  margin: 0 3px;
+}
+.cmp-controls button[aria-pressed='true'] {
+  background: var(--ui-fill);
+}
+@container (max-width: 660px) {
+  .cmp-header {
+    gap: 4px;
+    padding-inline: 8px;
+  }
+  .cmp-header button[aria-pressed] span,
+  .cmp-header > button:first-child span {
+    display: none;
+  }
+}
+@container (max-width: 485px) {
+  .cmp-family span {
+    display: none;
+  }
+}
+@container (max-width: 375px) {
+  .cmp-header button.primary span {
+    display: none;
+  }
+  .cmp-header button.primary {
+    padding-inline: 7px;
+  }
+}
+.cmp-row.cmp-pair,
+.cmp-row.cmp-shelf {
+  display: grid;
+  grid-template-columns: max-content max-content;
+  align-content: start;
+  justify-items: center;
+}
+.cmp-pair .cmp-view:last-child {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  align-self: center;
+}
+.cmp-row.cmp-shelf {
+  grid-template-columns: max-content max-content;
+}
+.cmp-shelf .cmp-view:last-child {
+  grid-column: 1 / -1;
+}
+.cmp-view.cmp-hidden {
+  /* Keep the same sandbox alive, including page state and measurements. */
+  position: absolute;
+  visibility: hidden;
+  overflow: clip;
+  width: 1px !important;
+  height: 1px;
+  inset: 0 auto auto 0;
+}
+.cmp-device button {
+  width: var(--ui-control-small);
+  min-width: var(--ui-control-small);
+  height: var(--ui-control-small);
+  padding: 0;
+  color: var(--ui-secondary, #555);
+}
+.cmp-device button svg.lucide {
+  width: 13px;
+  height: 13px;
+}
+@container (max-width: 236px) {
+  .cmp-device {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-rows: 20px 16px;
+    align-content: start;
+    gap: 0;
+    padding: 0 3px;
+  }
+  .cmp-device button {
+    grid-area: 1 / 2 / span 2;
+  }
+  .cmp-device .cmp-select {
+    max-width: 100%;
+    padding: 0 2px;
+    justify-self: start;
+    font-size: 12px;
+  }
+  .cmp-device small {
+    margin: 0 2px;
+    font-size: 11px;
+  }
+}
+
+@container (max-width: 106px) {
+  .cmp-device button {
+    grid-area: 1 / 2;
+    width: 20px;
+    min-width: 20px;
+    height: 20px;
+  }
+  .cmp-device small {
+    grid-column: 1/-1;
+    font-size: 10.5px;
+  }
+}

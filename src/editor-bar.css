@@ -1,0 +1,227 @@
+/* One row. Format and selection share a left edge. The right edge stays
+   stable when the selection changes. Empty space still pans the canvas. */
+.top,
+.spacing-review,
+.alignment-review {
+  --bar-width: var(--tool-size);
+  --bar-inset: 12px;
+  --bar-top: 9px;
+}
+.top {
+  --bar-gap: 8px;
+  position: absolute;
+  inset: var(--bar-top) var(--bar-inset) auto;
+  z-index: 6;
+  gap: var(--bar-gap);
+  pointer-events: none;
+  color: var(--ui-secondary);
+}
+
+.top :is(.menu, .selected-tools, .workspace-controls) {
+  pointer-events: auto;
+  flex: none;
+  padding: var(--tool-pad);
+}
+
+.top :is(.selected-tools, .workspace-controls, .design-actions) {
+  display: flex;
+  align-items: center;
+  gap: var(--tool-gap);
+}
+
+.top > .menu > button,
+.top :is(.workspace-controls, .selected-tools) button {
+  min-width: var(--bar-width);
+  padding-inline: 0;
+  gap: 7px;
+  font-size: 12.5px;
+  font-weight: var(--ui-weight-medium);
+}
+
+.top > .menu {
+  padding-inline: 0;
+}
+.top > .menu > button {
+  padding-inline: 8px;
+  color: var(--ui-text);
+}
+
+/* A label needs more room than an icon to clear the round ends. */
+.top :is(.workspace-controls, .selected-tools) button:has(> span) {
+  padding-inline: 9px 11px;
+}
+
+.top .workspace-controls .design-actions::after {
+  content: '';
+  margin-inline: 3px;
+  width: 1px;
+  height: 18px;
+  background: var(--ui-border);
+}
+.top .layer-count {
+  color: var(--ui-muted);
+  font-size: 12px;
+  margin-inline: 5px;
+}
+
+.top .workspace-controls .export-button {
+  background: var(--ui-primary);
+  color: var(--ui-primary-ink);
+  font-weight: var(--ui-weight-medium);
+  padding-inline: 11px 13px;
+  margin-left: var(--bar-gap);
+}
+
+.top .workspace-controls .export-button:hover {
+  background: var(--ui-primary-hover);
+  color: var(--ui-primary-ink);
+}
+
+/* Anchor the explanation to the right of the action group so the
+   tooltip stays inside the canvas even in a narrow split view. */
+.top .workspace-controls {
+  position: relative;
+}
+.implement-action [role='tooltip'] {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 9px);
+  width: min(230px, 100cqw - 24px);
+  padding: 10px 12px;
+  border-radius: var(--ui-radius);
+  background: var(--ui-elevated, var(--ui-panel));
+  box-shadow: var(--ui-shadow);
+  color: var(--ui-secondary);
+  font: var(--type-caption);
+}
+/* Avoid a flash when moving from Preview to Export. */
+.implement-action:not(:focus-within) [role='tooltip']:not([hidden]) {
+  animation: show-implementation-hint 180ms step-end;
+}
+@keyframes show-implementation-hint {
+  from {
+    visibility: hidden;
+  }
+  to {
+    visibility: visible;
+  }
+}
+.implement-action [role='tooltip']::before {
+  content: '';
+  position: absolute;
+  inset: -14px 0 100%;
+}
+.implement-action strong {
+  display: block;
+  margin-bottom: 3px;
+  color: var(--ui-text);
+}
+.top .design-overflow {
+  display: none;
+}
+
+/* Collapse text first, then move infrequent actions into the format menu.
+   Leave the layer, comment and playback targets in place. */
+@container (max-width: 980px) {
+  .top .mq-open span {
+    display: none;
+  }
+}
+@container (max-width: 835px) {
+  .top .selected-tools button span,
+  .top .workspace-controls button span {
+    display: none;
+  }
+  .top .selected-tools button:has(> span) {
+    padding-inline: 0;
+  }
+  .top .workspace-controls :is(button:has(> span), .export-button) {
+    width: var(--bar-width);
+    padding-inline: 0;
+  }
+}
+@container (min-width: 660px) and (max-width: 835px) {
+  .top:not(:has(.selected-tools))
+    .workspace-controls
+    :is(.design-actions button, .preview-design, .export-button) {
+    width: auto;
+    padding-inline: 8px;
+  }
+  .top:not(:has(.selected-tools))
+    .workspace-controls
+    :is(.design-actions button, .preview-design, .export-button)
+    span {
+    display: inline;
+  }
+}
+@container (max-width: 635px) {
+  .top,
+  .spacing-review,
+  .alignment-review {
+    --bar-inset: 7px;
+  }
+  .top {
+    --bar-gap: 2px;
+  }
+  .top .layer-count,
+  .top > .menu > button span {
+    display: none;
+  }
+  .top > .menu > button {
+    padding-inline: 6px;
+  }
+}
+@container (max-width: 659px) {
+  .top:not(:has(.selected-tools)) .workspace-controls .align-control {
+    width: auto;
+    padding-inline: 8px;
+  }
+  .top:not(:has(.selected-tools)) .workspace-controls .align-control span {
+    display: inline;
+  }
+}
+@container (max-width: 530px) {
+  .top .workspace-controls .design-actions::after {
+    display: none;
+  }
+  .top > :is(.menu, .selected-tools, .workspace-controls) {
+    padding-inline: 2px;
+  }
+  .top .design-actions > button:not(.align-control) {
+    display: none;
+  }
+  .top .design-overflow {
+    display: block;
+  }
+}
+@container (max-width: 385px) {
+  .top {
+    --bar-width: 26px;
+  }
+  .top,
+  .spacing-review,
+  .alignment-review {
+    --bar-inset: 5px;
+  }
+  .top :is(.selected-tools, .workspace-controls) {
+    gap: 0;
+  }
+  .top > .menu > button {
+    gap: 2px;
+  }
+}
+@container (max-width: 315px) {
+  .top {
+    --bar-width: 24px;
+  }
+  .top:has(.mq-open) {
+    --bar-width: clamp(20px, calc((100cqw - 34px) / 10), 24px);
+  }
+  .top > .menu > button {
+    padding-inline: 0;
+  }
+  .top > .menu > button > svg:last-child,
+  .top .selected-tools button[title='Duplicate layers'] {
+    display: none;
+  }
+}

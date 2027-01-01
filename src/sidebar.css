@@ -1,0 +1,439 @@
+/* Folder contents step in once per level. Recent designs stay at the root. */
+/* Neutral on purpose: grey surfaces, ink for names and icons, grey for section
+   labels. Blue is left to the canvas, so the sidebar never competes with it. */
+.sidebar,
+.has-side .navigator {
+  --ui-text: light-dark(#1c1c1e, #ececee);
+  --ui-secondary: light-dark(#2f2f32, #d6d6d9);
+  --ui-muted: light-dark(#747479, #a0a0a6);
+  --ui-hover: light-dark(#0000000a, #ffffff0d);
+  --ui-selection: light-dark(#0000000f, #ffffff17);
+  --ui-border: light-dark(#e8e8e9, #3a3a3e);
+}
+.sidebar {
+  position: relative;
+  --row: 30px;
+  --heading-action: 26px;
+  --tree-step: 14px;
+  --glyph: 17px;
+  --glyph-gap: 9px;
+  --item-inset: 10px;
+  width: var(--side-width);
+  margin-top: calc(-1 * var(--title-height));
+  height: calc(100% + var(--title-height));
+  padding: var(--title-height) var(--side-inset) 0;
+  background: var(--nav);
+  border-right: 1px solid var(--nav-rule);
+  color: var(--ui-text);
+  z-index: 6;
+  font-size: 13px;
+  letter-spacing: -0.006em;
+}
+.sidebar button {
+  gap: var(--glyph-gap);
+  height: var(--row);
+  border-radius: var(--ui-radius);
+  letter-spacing: inherit;
+}
+.sidebar :is(button, .sb-row):focus-visible {
+  outline: 2px solid var(--ui-focus);
+  outline-offset: -2px;
+}
+.side-heading {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  padding-left: var(--item-inset);
+  align-items: center;
+  flex: none;
+  height: 40px;
+  margin-bottom: 10px;
+  -webkit-app-region: drag;
+}
+.side-heading > button {
+  justify-self: end;
+  width: 26px;
+  margin-right: 2px;
+}
+.side-heading > button svg {
+  width: 18px;
+  height: 18px;
+  translate: 0 1px;
+}
+.side-heading h1 {
+  justify-self: start;
+  color: var(--ui-text);
+  font: var(--type-wordmark);
+  letter-spacing: var(--tracking-wordmark);
+  font-optical-sizing: auto;
+  -webkit-font-smoothing: antialiased;
+  margin: 0;
+}
+.sidebar :is(.side-heading, .side-list-head) > button {
+  flex: 0 0 var(--heading-action);
+  min-width: var(--heading-action);
+  height: 26px;
+  padding: 0;
+  justify-content: center;
+  border-radius: var(--ui-radius-button);
+  color: var(--ui-muted);
+}
+.sidebar :is(.side-heading, .side-list-head) > button:is(:hover, :focus-visible, [aria-expanded='true']) {
+  color: var(--ui-text);
+}
+
+.side-actions {
+  display: flex;
+  flex-direction: column;
+  flex: none;
+  gap: 1px;
+}
+.sidebar .side-actions button {
+  height: 32px;
+  padding: 0 var(--item-inset);
+  color: var(--ui-text);
+  font-weight: var(--ui-weight-text);
+}
+.sidebar .side-actions button[aria-current='page'] {
+  background: var(--ui-selection);
+  color: var(--ui-blue);
+}
+.side-actions button[aria-current='page'] svg {
+  color: inherit;
+}
+.side-actions svg {
+  width: var(--glyph);
+  height: var(--glyph);
+  stroke-width: 1.7;
+  color: var(--ui-secondary);
+}
+.side-actions kbd {
+  font: inherit;
+  font-size: 12px;
+  font-weight: var(--ui-weight-text);
+  color: var(--ui-muted);
+}
+.side-actions button:not(:hover, :focus-visible) kbd {
+  visibility: hidden;
+}
+
+.side-list-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex: none;
+  margin: 18px 0 2px;
+  padding: 0 2px 4px 3px;
+}
+.side-list-head > div {
+  display: flex;
+}
+.sidebar .side-list-head > div > button {
+  height: 26px;
+  min-width: 0;
+  padding: 0 7px;
+  border-radius: 7px;
+  color: var(--ui-muted);
+  font-size: 12.5px;
+}
+.sidebar .side-list-head [aria-pressed='true'] {
+  color: var(--ui-text);
+  font-weight: var(--ui-weight-medium);
+}
+
+.side-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  margin-inline: calc(-1 * var(--side-inset));
+  padding: 0 var(--side-inset) 20px;
+  /* Leave room for the sticky folder heading when a row scrolls into view. */
+  scroll-padding-block: 32px 10px;
+  scrollbar-width: none;
+  /* Rows dissolve before the footer instead of being cut through. */
+  mask-image: linear-gradient(to top, transparent, black 20px);
+}
+.sb-folder {
+  border-radius: var(--ui-radius);
+}
+.sb-folder + .sb-folder {
+  margin-top: 9px;
+}
+.sb-folder > [role='group'],
+.sb-group > [role='group'],
+.sb-folder [role='none'] > [role='group'] {
+  margin-left: var(--tree-step);
+}
+.sb-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  height: var(--row);
+  padding: 0 2px 0 var(--item-inset);
+  border-radius: var(--ui-radius);
+  outline: none;
+  cursor: default;
+  color: var(--ui-text);
+}
+.sb-row > svg,
+.sb-spacer {
+  flex: none;
+  width: var(--glyph);
+  height: var(--glyph);
+  margin-right: var(--glyph-gap);
+  stroke-width: 1.7;
+  color: var(--ui-secondary);
+}
+.sb-row > svg.sb-format path[fill-opacity] {
+  fill: none;
+}
+.sb-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sb-row:is(:hover, [data-menu]) {
+  background: var(--ui-hover);
+}
+.sb-row[data-highlight] {
+  background: var(--ui-selection);
+  color: var(--ui-text);
+}
+.sb-row[data-highlight] > svg.lucide {
+  color: var(--ui-text);
+}
+.sb-row small,
+.sb-row time {
+  flex: none;
+  margin: 0 5px 0 6px;
+  color: var(--ui-muted);
+  font-size: 11.5px;
+  font-weight: var(--ui-weight-text);
+  font-variant-numeric: tabular-nums;
+}
+.sidebar .sb-row button {
+  flex: none;
+  min-width: 24px;
+  height: 24px;
+  padding: 0;
+  justify-content: center;
+  border-radius: var(--ui-radius-button);
+  color: var(--ui-muted);
+}
+.sidebar .sb-row button:is(:hover, :focus-visible, [aria-expanded='true']) {
+  color: var(--ui-text);
+}
+/* Actions take no width at rest, so names use the whole row. */
+.sidebar .sb-row:not(:hover, :focus-within, [data-menu]) :is(.sb-more, .sb-add) {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+.sb-row:has(.sb-more):is(:hover, :focus-within, [data-menu]) > :is(small, time) {
+  display: none;
+}
+.sidebar .sb-row .sb-chat-toggle {
+  width: 24px;
+  padding: 0;
+  flex: none;
+}
+.sidebar .sb-chat-toggle .sb-chevron {
+  margin: 0;
+  width: 13px;
+  height: 13px;
+  opacity: 0.68;
+}
+.sidebar .sb-chat-toggle:not(:hover) {
+  background: transparent;
+}
+
+/* Folders are headings. They stay in view while their designs scroll. */
+.sb-heading {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  height: 32px;
+  color: var(--ui-text);
+  font-size: 13px;
+}
+/* Center collapsed counts on the same axis as the Add folder control. */
+.sb-heading > small {
+  min-width: var(--heading-action);
+  text-align: center;
+  margin-right: 0;
+}
+.sb-heading[data-highlight] {
+  /* Opaque, because designs scroll underneath. */
+  background: linear-gradient(var(--ui-selection), var(--ui-selection)) var(--nav);
+}
+.sb-heading:not([data-highlight]) {
+  background: linear-gradient(var(--ui-hover), var(--ui-hover)) var(--nav);
+}
+.sb-heading:not(:hover, [data-highlight], [data-menu]) {
+  background: var(--nav);
+}
+.sb-heading .sb-name {
+  display: flex;
+  align-items: center;
+}
+.sb-heading .sb-name > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* The folder name matters more than its repository, so that gives way first. */
+.sb-heading .sb-parent {
+  flex: 0 1 auto;
+  min-width: 28px;
+  font-weight: var(--ui-weight-text);
+}
+.sb-heading .sb-parent + span {
+  flex: 0 0 auto;
+  max-width: 68%;
+}
+.sb-heading .sb-parent + span::before {
+  content: '/';
+  margin-inline: 4px;
+  font-weight: var(--ui-weight-text);
+  opacity: 0.6;
+}
+.sb-row .sb-chevron {
+  flex: none;
+  width: 12px;
+  height: 12px;
+  margin-left: 5px;
+  color: var(--ui-muted);
+}
+.sb-row[aria-expanded='true'] .sb-chevron {
+  transform: rotate(90deg);
+}
+.sb-row > svg.sb-thread {
+  width: 14px;
+  height: 14px;
+  color: var(--ui-muted);
+}
+.sb-chat[aria-current='page'] > svg.sb-thread {
+  color: var(--ui-text);
+}
+.sb-chat {
+  height: 27px;
+  color: var(--ui-muted);
+  font-size: 12.5px;
+}
+.sb-chat[aria-current='page'] {
+  color: var(--ui-text);
+}
+.sb-empty:not([data-highlight]),
+.sb-none {
+  color: var(--ui-muted);
+}
+.sb-none {
+  padding: 6px var(--item-inset);
+}
+.sidebar input.sb-rename {
+  flex: 1;
+  height: 24px;
+  margin: 0 2px 0 -6px;
+  padding: 0 5px;
+  border-radius: var(--ui-radius-small);
+  color: var(--ui-text);
+  font-weight: var(--ui-weight-text);
+  user-select: text;
+}
+
+.sidebar.dragging .sb-folder {
+  position: relative;
+}
+/* Drawn over the rows, since the sticky heading has its own background. */
+.sidebar.dragging .can-drop::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ui-focus) 28%, transparent);
+  pointer-events: none;
+}
+.sidebar.dragging .drop-here::after {
+  background: color-mix(in srgb, var(--ui-focus) 11%, transparent);
+  box-shadow: inset 0 0 0 1.5px var(--ui-focus);
+}
+
+.side-undo {
+  display: flex;
+  align-items: center;
+  flex: none;
+  gap: 2px;
+  height: 36px;
+  margin-bottom: 8px;
+  padding: 0 4px 0 11px;
+  border-radius: var(--ui-radius);
+  background: var(--ui-elevated, var(--ui-panel));
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--ui-text) 11%, transparent);
+  font-size: 12.5px;
+}
+.side-undo span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sidebar .side-undo button {
+  min-width: 26px;
+  height: 26px;
+  padding: 0 7px;
+  justify-content: center;
+  color: var(--ui-blue);
+  font-weight: var(--ui-weight-medium);
+}
+.sidebar .side-undo button:last-child {
+  padding: 0;
+  color: var(--ui-muted);
+}
+
+.sb-menu.popover {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  min-width: 176px;
+}
+.sidebar .sb-menu button {
+  height: var(--ui-control-size);
+  padding: 0 24px 0 9px;
+  border-radius: var(--ui-radius);
+}
+.sb-menu svg {
+  color: var(--ui-muted);
+}
+.sidebar .sb-menu button:focus {
+  outline: none;
+  background: var(--ui-hover);
+}
+.sidebar .sb-menu button.danger:focus,
+.sidebar .sb-menu button.danger:focus svg {
+  color: var(--ui-error, #b3322b);
+}
+.move-chat footer .primary.danger {
+  color: var(--ui-error);
+  background: color-mix(in srgb, var(--ui-error) 12%, var(--ui-panel));
+}
+.move-chat footer .primary.danger:hover:enabled {
+  color: var(--ui-error);
+  background: color-mix(in srgb, var(--ui-error) 18%, var(--ui-panel));
+}
+@media (prefers-reduced-motion: no-preference) {
+  .sb-chevron {
+    transition: transform 150ms cubic-bezier(0.24, 0.68, 0.26, 1);
+  }
+  .sidebar .sb-row,
+  .sidebar button {
+    transition:
+      color 100ms ease,
+      background-color 100ms ease;
+  }
+  .side-undo {
+    animation: surface-in 160ms ease-out;
+  }
+}

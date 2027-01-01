@@ -1,0 +1,50 @@
+node_modules/
+dist/
+release/
+.DS_Store
+*.log
+
+# Private configuration, signing material and local development data
+.env
+.env.*
+!.env.example
+*.p12
+*.p8
+*.key
+*.pem
+*.mobileprovision
+*.provisionprofile
+*.local
+.sorolla/
+coverage/
+playwright-report/
+test-results/
+
+# Local verification runs and regeneration outputs
+/screenshots/
+/verification/
+/assets/Sorolla.icns
+*.tsbuildinfo
+*.xcuserstate
+xcuserdata/
+*.local.json
+*.pfx
+.npmrc
+
+# Local agent worktrees, project snapshots and browser captures
+/.claude/worktrees/
+/.playwright-cli/
+/.design/
+/output/
+
+# Local macOS installer tools and signing files
+/.venv-dmg
+*.cer
+*.certSigningRequest
+*.dmg
+
+# Local tooling and editor state
+.vercel/
+.claude/
+.codex/
+*.xcarchive

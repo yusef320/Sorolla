@@ -1,0 +1,61 @@
+.nd-root[data-painting='walk'] {
+  --painting: url('../assets/Sorolla-walk.jpg');
+  --anchor: 0%;
+}
+.nd-root[data-painting='port'] {
+  --painting: url('../assets/Sorolla-port.jpg');
+  --anchor: 83%;
+}
+.nd-root[data-painting='terrace'] {
+  --painting: url('../assets/Sorolla-terrace.jpg');
+  --anchor: 14%;
+}
+.nd-root[data-painting='sail'] {
+  --painting: url('../assets/Sorolla-sail.jpg');
+  --anchor: 100%;
+}
+.nd-root[data-painting='coast'],
+.studio-boot {
+  --painting: url('../assets/Sorolla-coast.jpg');
+  --anchor: 94%;
+}
+.nd-root::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(ellipse 52% 38% at 50% 46%, #fff9ebe0, #fff9eb85 49%, transparent 95%),
+    var(--painting) var(--anchor) center / cover no-repeat;
+}
+html[data-theme='dark'] .nd-root::before {
+  background:
+    radial-gradient(ellipse 65% 64% at 50% 45%, #102331ed, #132e40aa 70%, #142c3c83),
+    var(--painting) var(--anchor) center / cover no-repeat;
+}
+/* Leave the shore clear when the sidebar narrows the available sky. */
+.nd-root[data-painting='walk'] {
+  background: linear-gradient(#b8c8d4, #ebe4d9 44%);
+}
+html[data-theme='dark'] .nd-root[data-painting='walk'] {
+  background: #243746;
+}
+.nd-root[data-painting='walk']::before {
+  background-position:
+    center,
+    left bottom;
+  background-size:
+    cover,
+    100% auto;
+  mask-image: linear-gradient(to top, black 44cqw, transparent 56cqw);
+}
+@media (prefers-reduced-motion: no-preference) {
+  dialog.nd-root[open]:not([data-resumed])::before {
+    animation: coastal-light 650ms ease-out;
+  }
+  @keyframes coastal-light {
+    from {
+      opacity: 0.65;
+    }
+  }
+}

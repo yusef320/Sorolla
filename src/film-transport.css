@@ -1,0 +1,298 @@
+/* A canvas above a single timeline. The gutters match even at maximum
+   preview width. Media itself is never clipped to the size of the stage. */
+.mq-video-stage .mq-result .mq-content.film-editor {
+  --edge: var(--ui-border);
+  --quiet: var(--ui-muted);
+  --gutter: max(clamp(14px, 2.8cqw, 26px), (100cqw - 1440px) / 2);
+  width: 100%;
+  max-width: none;
+  padding: 0 0 12px;
+}
+.film-editor > :is(.film-transport, .mq-timeline, .mq-edit-strip, [role='alert']) {
+  margin-inline: var(--gutter);
+}
+.mq-video-stage .film-editor .mq-film-bar {
+  background: var(--ui-bg);
+  padding: 9px max(12px, var(--gutter) - 7px);
+  margin: 0;
+  min-height: 48px;
+}
+.film-editor .mq-film-bar :is(.mq-stage-actions > button, .menu > button),
+.film-editor .mq-film-bar > button {
+  padding: 0 7px;
+  height: var(--ui-control-size);
+  min-width: var(--ui-control-size);
+  color: var(--ui-secondary);
+  border-radius: var(--ui-radius-button);
+  gap: 6px;
+}
+.film-editor .mq-film-bar .menu > button {
+  color: var(--ui-text);
+  font-size: 13px;
+}
+.film-editor .mq-film-bar > .menu {
+  margin-left: 0;
+}
+.film-editor .mq-film-bar > button.mix-export {
+  border-radius: var(--ui-radius-button);
+  background: var(--ui-selection);
+  color: var(--ui-blue);
+  padding-inline: 12px;
+  font-weight: var(--ui-weight-medium);
+  margin-left: 4px;
+}
+.film-editor .mq-film-bar > button.mix-export:enabled:hover {
+  background: color-mix(in srgb, var(--ui-blue) 12%, var(--ui-selection));
+}
+.mq-video-stage .film-editor .mq-player.mq-video:not(.mq-cinema) {
+  padding: 6px var(--gutter) clamp(14px, 3cqh, 30px);
+  background: var(--ui-bg);
+  border-radius: 0;
+  border-bottom: 1px solid var(--edge);
+}
+.mq-video-stage .film-editor .mq-player:not(.mq-cinema) .mq-picture {
+  border-radius: 12px;
+  box-shadow:
+    0 1px 3px #13263714,
+    0 10px 32px #1326371a;
+}
+.mq-video-stage .film-editor .mq-player:not(.mq-cinema) .mq-picture video {
+  border-radius: inherit;
+  background: transparent;
+}
+/* A hidden clip exports as black, so preview it the same way. */
+.mq-video-stage .film-editor .mq-picture:has(video[data-blank]) {
+  background: #000;
+}
+/* Equal side columns anchor play to the center of the image, including while
+   selecting a range, rendering a new clip or editing text. */
+.film-transport {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) max-content minmax(0, 1fr);
+  align-items: center;
+  height: clamp(54px, 7cqh, 66px);
+  gap: 6px;
+  color: var(--ui-text);
+  font-size: 12.5px;
+}
+.ft-info {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+}
+.ft-track {
+  position: relative;
+  min-width: 0;
+}
+.ft-track svg {
+  position: absolute;
+  top: 50%;
+  right: 6px;
+  transform: translateY(-50%);
+  color: var(--ui-muted);
+  pointer-events: none;
+}
+.mq-video-stage .film-editor .ft-track select {
+  appearance: none;
+  font: inherit;
+  color: var(--ui-text);
+  background: var(--ui-subtle);
+  border: none;
+  border-radius: 8px;
+  padding: 4px 22px 4px 7px;
+  height: 28px;
+  min-width: 0;
+  max-width: 100%;
+  cursor: pointer;
+}
+@container video-stage (max-width: 400px) {
+  .ft-track select {
+    font-size: 11px;
+  }
+}
+@container video-stage (max-width: 720px) {
+  .ft-track + .ft-time {
+    display: none;
+  }
+}
+.ft-playback,
+.ft-tools,
+.ft-time,
+.ft-saving {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.ft-tools {
+  justify-content: flex-end;
+  gap: 3px;
+}
+.ft-tools .ft-selection {
+  padding-inline: 0 6px;
+  font-size: 12px;
+}
+.ft-tools .ft-selection + button {
+  position: relative;
+}
+.ft-tools .ft-selection + button::before {
+  content: '';
+  position: absolute;
+  left: -2px;
+  height: 14px;
+  border-left: 1px solid var(--ui-border);
+}
+.ft-time,
+.ft-selection {
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+}
+.ft-time time {
+  font-weight: var(--ui-weight-medium);
+}
+.ft-time span:first-of-type {
+  opacity: 0.58;
+}
+.ft-time span,
+.ft-selection,
+.ft-saving,
+.ft-trim-hint {
+  color: var(--ui-muted);
+}
+.ft-selection,
+.ft-trim-hint {
+  margin-right: 5px;
+}
+.mq-video-stage .film-transport button {
+  justify-content: center;
+  height: var(--ui-control-size);
+  min-width: var(--ui-control-size);
+  padding-inline: 7px;
+  font-size: 12.5px;
+  font-weight: var(--ui-weight-medium);
+  gap: 5px;
+  border-radius: 9px;
+  color: var(--ui-secondary);
+}
+.mq-video-stage .film-transport button:hover:enabled {
+  background: color-mix(in srgb, var(--ui-text) 6%, transparent);
+  color: var(--ui-text);
+}
+.film-transport button svg {
+  height: 16px;
+  width: 16px;
+}
+.ft-playback {
+  gap: 5px;
+}
+.ft-playback button:not(.ft-play) svg {
+  opacity: 0.8;
+  stroke-width: 2;
+  width: 15px;
+  height: 15px;
+}
+.mq-video-stage .film-transport .ft-play {
+  border-radius: 50%;
+  min-width: 36px;
+  height: 36px;
+  padding: 0;
+  color: var(--ui-text);
+}
+.film-transport .ft-play svg {
+  width: 23px;
+  height: 23px;
+}
+.film-editor :is(button, input, select):focus-visible {
+  outline: 2px solid var(--ui-focus);
+  outline-offset: 2px;
+}
+.mq-video-stage .film-transport ~ .mq-edit-strip {
+  margin-top: 10px;
+  column-gap: 4px;
+  padding-top: 2px;
+}
+.mq-video-stage .mq-edit-strip :is(.vm-review > button, .vc-line .vc-add, .mix-row .menu > button) {
+  border-radius: 9px;
+  gap: 6px;
+  color: var(--ui-secondary);
+}
+.mq-video-stage .mq-edit-strip .vm-review {
+  gap: 4px;
+}
+@container video-stage (max-width:800px) {
+  .ft-selection,
+  .ft-tools .ft-selection + button::before {
+    display: none;
+  }
+}
+@container video-stage (max-width:625px) {
+  .ft-tools button span,
+  .ft-time span {
+    display: none;
+  }
+  .ft-playback {
+    gap: 3px;
+  }
+}
+@container video-stage (max-width:465px) {
+  .mq-video-stage .film-editor .mq-film-bar {
+    gap: 1px;
+  }
+  .mq-video-stage .film-editor .mq-film-bar > button.mix-export {
+    padding-inline: 7px;
+  }
+  .ft-tools {
+    gap: 1px;
+  }
+  .ft-time,
+  .ft-saving {
+    font-size: 11.5px;
+  }
+  .ft-trim-hint {
+    font-size: 11px;
+    margin-right: 0;
+    text-align: right;
+  }
+  .ft-playback {
+    gap: 2px;
+  }
+  .mq-video-stage .film-transport button:not(.ft-play) {
+    padding: 0;
+    min-width: 26px;
+  }
+  .mq-video-stage .film-transport .ft-play {
+    min-width: 32px;
+    height: 32px;
+  }
+}
+@container video-stage (max-height:680px) {
+  .film-transport {
+    height: 50px;
+  }
+  .mq-video-stage .film-transport ~ .mq-edit-strip {
+    margin-top: 8px;
+    padding-top: 6px;
+  }
+  .mq-video-stage .mq-result .mq-content.film-editor {
+    padding-bottom: 8px;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .ft-play svg {
+    animation: playback-icon 170ms ease-out;
+  }
+  @keyframes playback-icon {
+    from {
+      opacity: 0.4;
+      transform: scale(0.82);
+    }
+  }
+  .film-transport button {
+    transition:
+      background-color 120ms,
+      transform 120ms;
+  }
+  .ft-playback button:active {
+    transform: scale(0.94);
+  }
+}

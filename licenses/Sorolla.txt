@@ -1,0 +1,26 @@
+Sorolla Terms of Service
+Effective 1 January 2027
+
+These terms cover the official Sorolla app for Mac. You can use Sorolla for free, at home or at work, including paid client projects.
+
+1. Your work
+
+Your work is yours. Sorolla claims no rights in your prompts, designs, code, generated content or exports. You can share, license and sell your work without paying or crediting Sorolla. You keep all rights you have in it. Rights in third-party content and AI outputs depend on the material, applicable law and any provider terms.
+
+2. Open-source code
+
+Sorolla’s source code is available under the Apache License, Version 2.0. You may use, modify, distribute and sell the code under that license. These terms do not limit your rights under the license. The app includes the full license, attribution notice, brand policy and third-party notices in Contents/Resources.
+
+3. Name and logo
+
+The Sorolla name, sailboat logo, wordmark and app icons identify the official project. The code license does not grant branding rights. Keep the marks in local builds and source forks. Use your own branding for modified apps you distribute. See the brand policy for permissions and exceptions.
+
+4. AI and connected tools
+
+You choose which services to connect. Their terms, fees and privacy policies apply. Use only accounts, files and repositories you are authorized to access. Review generated content, code changes and agent actions before relying on them.
+
+5. Beta software
+
+Keep backups. Features can change or stop working. Sorolla comes as is, without guarantees of availability, accuracy or fitness for a particular purpose. Nothing here limits your mandatory consumer rights or excludes liability where the law forbids it.
+
+https://www.sorolla.app/support/ · https://www.sorolla.app/privacy/

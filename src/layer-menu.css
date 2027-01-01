@@ -1,0 +1,95 @@
+.layer-menu {
+  position: fixed;
+  z-index: 52;
+  min-width: 232px;
+  max-width: min(310px, 95vw);
+  max-height: calc(100vh - 60px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  border-radius: var(--ui-radius-panel);
+  padding: 5px;
+  outline: none;
+  background: var(--ui-panel);
+  box-shadow: var(--ui-shadow);
+  color: var(--ui-text);
+  font-size: 13px;
+  animation: layer-in 95ms ease-out;
+}
+.layer-menu button {
+  width: 100%;
+  justify-content: start;
+  text-align: left;
+  height: var(--ui-control-size);
+  padding: 0 9px;
+  gap: 10px;
+  border-radius: var(--ui-radius);
+}
+.layer-menu button > span {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.layer-menu button > svg.lucide {
+  width: 15px;
+  height: 15px;
+  color: #5f626a;
+}
+.layer-menu button svg.lucide:last-child {
+  width: 14px;
+  height: 14px;
+}
+.layer-menu button > kbd {
+  font: var(--ui-weight-medium) 12px var(--ui-font);
+  letter-spacing: 1px;
+  color: #787b83;
+}
+.layer-menu button:not(:disabled):is(:hover, :focus-visible, [aria-expanded='true']) {
+  outline: none;
+  background: var(--ui-hover);
+}
+.layer-menu button:not(:disabled):active {
+  background: var(--ui-press);
+}
+.layer-menu button.destructive,
+.layer-menu button.destructive svg.lucide {
+  color: var(--ui-error);
+}
+.layer-menu button.destructive:not(:disabled):is(:hover, :focus-visible) {
+  background: color-mix(in srgb, var(--ui-error) 9%, transparent);
+}
+.layer-menu hr {
+  margin: 4px 5px;
+  border-color: #e9eaed;
+}
+.layer-choices {
+  z-index: 53;
+  min-width: 180px;
+  max-width: 245px;
+  max-height: min(310px, calc(100vh - 60px));
+}
+.layer-choices button > svg.lucide:last-child {
+  color: var(--ui-blue);
+}
+@keyframes layer-in {
+  from {
+    opacity: 0.2;
+    transform: translateY(-2px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .layer-menu {
+    animation: none;
+  }
+}
+.layer-hover {
+  position: fixed;
+  z-index: 51;
+  pointer-events: none;
+  outline: 1.5px solid var(--blue);
+  background: #2177ee10;
+}

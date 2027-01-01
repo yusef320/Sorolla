@@ -1,0 +1,360 @@
+.mq-timeline {
+  margin-top: 10px;
+  position: relative;
+  container-type: inline-size;
+  font-variant-numeric: tabular-nums;
+  user-select: none;
+  --mq-cursor: #de4329;
+  --mq-idle: #687d99;
+  --mq-line: #cad4df;
+  --mq-pin: #7355bd;
+  --mq-scale: 16px;
+}
+html[data-theme='dark'] .mq-timeline {
+  --mq-cursor: #ff8364;
+  --mq-idle: #a6bad2;
+  --mq-line: #435163;
+  --mq-pin: #b8a2ff;
+}
+.mq-track {
+  position: relative;
+  height: 51px;
+  touch-action: none;
+  cursor: crosshair;
+  border-radius: var(--ui-radius-small);
+}
+.mq-video-stage .mq-timeline .mq-track {
+  height: clamp(62px, 8.5cqh, 81px);
+}
+.mq-video-stage .mq-timeline[data-film] {
+  margin-top: 0;
+  --mq-cursor: var(--ui-action);
+  --mq-idle: color-mix(in srgb, var(--ui-blue) 70%, var(--ui-muted));
+  --mq-line: color-mix(in srgb, var(--ui-blue) 15%, transparent);
+  --mq-scale: 24px;
+}
+.mq-timeline[data-film] .mq-track {
+  --film-height: clamp(34px, 5.3cqh, 53px);
+  --sound-height: clamp(25px, 4cqh, 38px);
+  height: calc(var(--mq-scale) + var(--film-height) + 2px + var(--sound-height));
+  --mq-poster-height: var(--film-height);
+}
+.mq-filmstrip {
+  display: block;
+  position: absolute;
+  top: var(--mq-scale);
+  width: 100%;
+  height: var(--mq-poster-height);
+  background-color: var(--ui-subtle);
+  border-radius: 8px 8px 3px 3px;
+}
+.mq-timeline[data-film] .mq-signal {
+  top: auto;
+  height: var(--sound-height);
+  background: var(--ui-tint);
+  border-radius: 3px 3px 8px 8px;
+  overflow: hidden;
+}
+/* When there is no decodable stream, let real frames fill the track. */
+.mq-timeline[data-film][data-wave='ruler'] .mq-track {
+  --mq-poster-height: calc(var(--film-height) + var(--sound-height) + 2px);
+}
+.mq-timeline[data-wave='ruler'] .mq-filmstrip {
+  border-radius: var(--ui-radius-small);
+}
+.mq-timeline[data-film][data-wave='ruler'] .mq-signal {
+  display: none;
+}
+/* Show the waveform and ruler alone if a secondary decoder cannot open. */
+.mq-filmstrip[data-state='unavailable'] {
+  display: none;
+}
+.mq-timeline[data-film] .mq-filmstrip[data-state='unavailable'] + .mq-signal {
+  display: block;
+  top: var(--mq-scale);
+  height: auto;
+  border-radius: var(--ui-radius-small);
+}
+.mq-timeline[data-film] .mq-selection {
+  border-radius: 7px;
+  background: color-mix(in srgb, var(--ui-action) 6%, transparent);
+  box-shadow:
+    inset 0 0 0 2px var(--ui-action),
+    0 0 0 1px #ffffff90;
+}
+.mq-timeline[data-film][data-track='audio'] .mq-selection {
+  top: auto;
+  height: var(--sound-height);
+}
+.mq-timeline[data-film][data-track='video']:not([data-wave='ruler']) .mq-selection {
+  bottom: calc(var(--sound-height) + 2px);
+}
+.mq-timeline[data-film] .mq-selection::before,
+.mq-timeline[data-film] .mq-selection::after {
+  height: min(32px, 70%);
+  width: 10px;
+  border-radius: 5px;
+  box-shadow: 0 1px 3px #00132440;
+  background:
+    linear-gradient(white, white) center / 2px 11px no-repeat,
+    var(--ui-action);
+}
+.mq-timeline[data-film] .mq-selection::before {
+  left: -5px;
+}
+.mq-timeline[data-film] .mq-selection::after {
+  right: -5px;
+}
+.mq-hover-guide {
+  position: absolute;
+  inset-block: var(--mq-scale) 0;
+  width: 1px;
+  background: #ffffffcf;
+  box-shadow: 0 0 0 0.5px #19233050;
+}
+.mq-hover-guide::after {
+  content: attr(data-time);
+  position: absolute;
+  left: var(--label-offset);
+  transform: translateX(-50%);
+  top: 5px;
+  font-size: 10px;
+  font-weight: var(--ui-weight-medium);
+  line-height: 18px;
+  color: white;
+  background: #142431ed;
+  padding-inline: 5px;
+  border-radius: var(--ui-radius-small);
+  z-index: 1;
+}
+.mq-track[aria-disabled='true'] {
+  opacity: 0.6;
+  cursor: default;
+}
+.mq-track:focus-visible,
+.mq-timeline button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.mq-track > * {
+  pointer-events: none;
+}
+.mq-ruler {
+  position: absolute;
+  inset: 0 0 auto;
+  height: var(--mq-scale);
+  color: var(--quiet);
+}
+.mq-ruler i {
+  position: absolute;
+  margin: 0;
+  bottom: 1px;
+  width: 1px;
+  height: 3px;
+  background: color-mix(in srgb, var(--quiet) 30%, transparent);
+}
+.mq-ruler .mq-major {
+  background: color-mix(in srgb, var(--quiet) 55%, transparent);
+  height: 6px;
+}
+.mq-ruler span {
+  position: absolute;
+  bottom: 5px;
+  font-size: 10px;
+  font-style: normal;
+  line-height: 11px;
+  letter-spacing: 0.01em;
+}
+.mq-signal {
+  position: absolute;
+  inset: var(--mq-scale) 0 0;
+  background: color-mix(in srgb, var(--mq-idle) 8%, var(--ui-panel, white));
+  border-radius: var(--ui-radius-small);
+  color: var(--mq-idle);
+}
+.mq-signal::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  height: 1px;
+  background: var(--mq-line);
+}
+.mq-signal .mq-amplitude {
+  display: block;
+  position: absolute;
+  top: 0;
+  width: 100%;
+  height: 100%;
+  fill: currentColor;
+}
+.mq-amplitude .mq-envelope {
+  opacity: 0.55;
+}
+.mq-amplitude .mq-energy {
+  opacity: 0.96;
+}
+.mq-signal .mq-progress {
+  color: var(--accent);
+  fill: currentColor;
+  clip-path: inset(0 calc(100% - var(--mq-at)) 0 0);
+}
+.mq-selection,
+.mq-playhead {
+  position: absolute;
+  inset-block: var(--mq-scale) 0;
+}
+.mq-selection {
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 60%, transparent);
+  border-radius: 3px;
+}
+.mq-selection::before,
+.mq-selection::after {
+  position: absolute;
+  content: '';
+  top: 50%;
+  transform: translateY(-50%);
+  height: 16px;
+  width: 6px;
+  border-radius: 3px;
+  background:
+    linear-gradient(white, white) center / 1px 9px no-repeat,
+    var(--accent);
+  box-shadow: 0 0 0 1px var(--ui-panel, white);
+}
+.mq-selection::before {
+  left: -3px;
+}
+.mq-selection::after {
+  right: -3px;
+}
+.mq-timeline[data-film] .mq-playhead {
+  width: 2px;
+  transform: translateX(-1px);
+  box-shadow: 0 0 0 0.6px var(--ui-panel);
+}
+.mq-timeline[data-film] .mq-playhead::before {
+  width: 10px;
+  height: 10px;
+}
+.mq-playhead {
+  width: 1px;
+  background: var(--mq-cursor);
+  transform: translateX(-0.5px);
+  box-shadow: 0 0 0 0.45px var(--ui-panel, white);
+}
+.mq-playhead::before {
+  content: '';
+  position: absolute;
+  width: 9px;
+  height: 8px;
+  top: -6px;
+  left: -4px;
+  background: var(--mq-cursor);
+  clip-path: polygon(0 0, 100% 0, 100% 46%, 50% 100%, 0 46%);
+  border-radius: 2px;
+}
+.mq-markers {
+  position: relative;
+  margin-bottom: -18px;
+  pointer-events: none;
+  z-index: 2;
+}
+.mq-markers button.mq-comment-marker {
+  position: absolute;
+  width: 18px;
+  min-width: 18px;
+  height: 18px;
+  display: block;
+  padding: 0;
+  border-radius: var(--ui-radius-small);
+  background: none;
+  color: var(--mq-pin);
+  cursor: pointer;
+  pointer-events: auto;
+}
+.mq-comment-marker svg {
+  display: block;
+  overflow: visible;
+  pointer-events: none;
+  fill: currentColor;
+}
+.mq-comment-marker rect {
+  stroke: var(--ui-panel, white);
+  stroke-width: 1px;
+}
+.mq-markers button.mq-comment-marker:is(:hover, [aria-pressed='true']) {
+  color: #6338ca;
+  background: color-mix(in srgb, var(--mq-pin) 21%, transparent);
+}
+.mq-markers button.mq-comment-marker[aria-pressed='true'] {
+  box-shadow: 0 0 0 1.5px var(--mq-pin);
+}
+.mq-readout,
+.mq-range {
+  display: flex;
+  align-items: center;
+  white-space: nowrap;
+}
+.mq-readout {
+  gap: 4px;
+  font-size: 12px;
+  font-weight: var(--ui-weight-medium);
+  margin-top: 5px;
+  height: 24px;
+}
+.mq-readout time span,
+.mq-hint {
+  color: var(--quiet);
+  font-weight: var(--ui-weight-text);
+}
+.mq-readout time {
+  margin-right: auto;
+}
+.mq-readout button {
+  font-size: 12px;
+  height: 23px;
+  padding: 0 6px;
+  gap: 5px;
+}
+.mq-readout button:disabled {
+  opacity: 0.45;
+}
+.mq-readout kbd {
+  font: var(--ui-weight-medium) 10px var(--ui-font);
+  color: var(--quiet);
+  border: 1px solid var(--edge);
+  border-radius: var(--ui-radius-small);
+  min-width: 16px;
+  line-height: 14px;
+}
+.mq-hint,
+.mq-range {
+  margin-right: auto;
+}
+.mq-range {
+  color: var(--accent);
+  padding-left: 8px;
+  height: 22px;
+  background: color-mix(in srgb, var(--accent) 9%, transparent);
+  border-radius: var(--ui-radius-button);
+  gap: 3px;
+}
+.mq-range button {
+  min-width: 21px;
+  height: 21px;
+  padding: 0;
+}
+@container (max-width:390px) {
+  .mq-hint,
+  .mq-readout kbd {
+    display: none;
+  }
+}
+@container (max-width:320px) {
+  .mq-readout time span {
+    display: none;
+  }
+}

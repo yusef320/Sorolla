@@ -1,0 +1,36 @@
+.smart-guides {
+  /* The board layer may be panned far outside the viewport. */
+  overflow: visible;
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 3;
+  pointer-events: none;
+  user-select: none;
+  color: #ee295a;
+}
+.smart-guides path {
+  stroke: currentColor;
+  fill: none;
+  stroke-width: 1;
+  shape-rendering: crispEdges;
+}
+.smart-guides [data-guide='extension'] path {
+  stroke-dasharray: 3 3;
+  opacity: 0.8;
+}
+.smart-guides [data-guide='equal'] path {
+  stroke-width: 1.5;
+}
+.smart-guides rect {
+  fill: #d81e4b;
+  stroke: #ffffff69;
+  stroke-width: 0.75;
+}
+.smart-guides text {
+  font: var(--ui-weight-medium) 11px var(--ui-font);
+  font-variant-numeric: tabular-nums;
+  text-anchor: middle;
+  fill: white;
+}

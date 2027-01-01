@@ -1,0 +1,583 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Sorolla · Design library</title>
+  <link rel="icon" href="brand/favicon.png" />
+  <link rel="stylesheet" href="tokens.css" />
+  <link rel="stylesheet" href="components.css" />
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: auto;
+      max-width: 1136px;
+      padding: 0 5% 72px;
+      background: var(--ui-panel);
+      color: var(--ui-text);
+      font: 15px/1.5 var(--ui-sans);
+      -webkit-font-smoothing: antialiased;
+    }
+    header,
+    section,
+    .row,
+    .stack {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    header,
+    .row {
+      justify-content: space-between;
+    }
+    header {
+      height: 86px;
+    }
+    section {
+      margin-top: 42px;
+      align-items: stretch;
+    }
+    h1,
+    h2,
+    p {
+      margin: 0;
+    }
+    h1,
+    h2 {
+      font: 500 34px/1.2 var(--ui-serif);
+      letter-spacing: -0.035em;
+    }
+    p,
+    small {
+      color: var(--ui-secondary);
+    }
+    a {
+      color: var(--ui-blue);
+      text-underline-offset: 4px;
+    }
+    button {
+      color: inherit;
+      cursor: pointer;
+      background: none;
+      padding: 0;
+      border: 0;
+      font: inherit;
+    }
+    :focus-visible {
+      outline: 2px solid var(--ui-focus);
+      outline-offset: 3px;
+    }
+    .hero {
+      background: var(--ui-ivory);
+      border-radius: var(--ui-radius-sheet);
+      min-height: 230px;
+      display: grid;
+      place-items: center;
+    }
+    .hero .so-brand {
+      font-size: clamp(46px, 8vw, 82px);
+      color: #202b34;
+    }
+    .hero.dark {
+      background: var(--ui-night);
+    }
+    .hero.dark .so-brand {
+      color: var(--ui-ivory);
+    }
+    .pair,
+    .labels {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+    }
+    .labels {
+      font-size: 14px;
+      margin-top: 12px;
+    }
+    .row,
+    .grid,
+    section > p {
+      width: 100%;
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(6, 1fr);
+      gap: 18px 10px;
+    }
+
+    #paints,
+    #colors,
+    #dials {
+      display: grid;
+      grid-template-columns: repeat(6, 1fr);
+      width: 100%;
+      gap: 0;
+      row-gap: 16px;
+    }
+    #paints button,
+    #colors button {
+      text-align: left;
+      font-size: 14px;
+      font-weight: 550;
+      min-width: 0;
+    }
+    #paints span,
+    #colors span {
+      display: block;
+      height: 106px;
+      margin-bottom: 10px;
+      box-shadow: inset 0 0 0 1px #23263806;
+    }
+    #paints button:first-child span,
+    #colors button:first-child span {
+      border-radius: 14px 0 0 14px;
+    }
+    #paints button:last-child span,
+    #colors button:last-child span {
+      border-radius: 0 14px 14px 0;
+    }
+    #colors {
+      grid-template-columns: repeat(6, 1fr);
+      margin-top: 14px;
+    }
+    #colors span {
+      height: 42px;
+    }
+    #paints button:hover span,
+    #colors button:hover span {
+      box-shadow: inset 0 0 0 3px var(--ui-focus);
+    }
+    small {
+      display: block;
+      font: 12px/1.6 var(--ui-mono);
+    }
+    #gallery {
+      grid-template-columns: repeat(auto-fill, minmax(104px, 1fr));
+      gap: 4px;
+    }
+    #gallery a,
+    #dials a {
+      display: grid;
+      justify-items: center;
+      align-content: center;
+      gap: 12px;
+      height: 90px;
+      border-radius: var(--ui-radius);
+      font-size: 12px;
+      color: var(--ui-secondary);
+      text-decoration: none;
+    }
+    #gallery a:hover,
+    #dials a:hover {
+      background: var(--ui-selection);
+      color: var(--ui-blue);
+    }
+    #gallery img {
+      width: var(--size, 24px);
+    }
+    [data-theme='dark'] :is(#gallery img, .line) {
+      filter: invert(1);
+    }
+    #dials {
+      grid-template-columns: repeat(7, 1fr);
+      background: var(--ui-subtle);
+      border-radius: 18px;
+      padding: 20px 4px;
+      row-gap: 6px;
+    }
+    #dials a {
+      height: auto;
+      padding: 8px 0;
+    }
+    #dials img {
+      width: 23px;
+    }
+    .preview {
+      background: var(--ui-bg);
+      padding: 24px;
+      width: 100%;
+      border-radius: 16px;
+    }
+    .bar {
+      padding: 14px 18px;
+      border-radius: var(--ui-radius-panel);
+      background: var(--ui-panel);
+      box-shadow: 0 1px 3px #11293f12;
+    }
+    .bar strong {
+      font-weight: 550;
+    }
+    .bar p {
+      font-size: 13px;
+      color: var(--ui-muted);
+    }
+    .bar .so-button[aria-pressed='true'] {
+      color: var(--ui-blue);
+      background: var(--ui-selection);
+    }
+    .bar .so-button[aria-pressed='false'] {
+      background: transparent;
+      color: var(--ui-secondary);
+    }
+    .bar .so-button[aria-pressed='false']:hover {
+      background: var(--ui-tint);
+    }
+    .bar .stack {
+      gap: 4px;
+    }
+    .bar .so-button {
+      font-size: 13px;
+      padding: 0 12px;
+    }
+    @media (max-width: 680px) {
+      .preview {
+        padding: 10px;
+      }
+      .bar .stack {
+        order: 1;
+        width: 100%;
+        justify-content: space-between;
+      }
+      .bar {
+        padding: 12px;
+      }
+      .bar .so-button {
+        padding: 0 9px;
+      }
+    }
+    details {
+      width: 100%;
+      margin-top: 6px;
+    }
+    summary {
+      cursor: pointer;
+      font-size: 14px;
+      color: var(--ui-blue);
+    }
+    details p {
+      margin: 12px 0;
+      max-width: 80ch;
+    }
+    #size {
+      width: auto;
+    }
+    #paints small,
+    #colors small {
+      margin-top: 2px;
+    }
+    @media (max-width: 780px) {
+      #dials {
+        grid-template-columns: repeat(4, 1fr);
+      }
+      #paints,
+      #colors {
+        grid-template-columns: repeat(3, 1fr);
+      }
+      #paints button,
+      #colors button {
+        font-size: 12px;
+      }
+      #paints span {
+        height: 70px;
+      }
+      #dials img {
+        width: 21px;
+      }
+      #dials a {
+        font-size: 11px;
+      }
+      #paints button:nth-child(3) span,
+      #colors button:nth-child(3n) span {
+        border-radius: 0 12px 12px 0;
+      }
+      #paints button:nth-child(4) span,
+      #colors button:nth-child(3n + 1) span {
+        border-radius: 12px 0 0 12px;
+      }
+    }
+    #status {
+      position: fixed;
+      bottom: 20px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: var(--ui-text);
+      color: var(--ui-panel);
+      border-radius: 99px;
+    }
+    #status:not(:empty) {
+      padding: 8px 18px;
+    }
+    .sample {
+      width: 100%;
+      padding: 24px;
+      border: 1px solid var(--ui-border);
+      border-radius: var(--ui-radius-panel);
+    }
+    @media (max-width: 680px) {
+      .pair {
+        grid-template-columns: 1fr;
+      }
+      .hero {
+        min-height: 145px;
+      }
+      .labels {
+        display: flex;
+        flex-wrap: wrap;
+      }
+      .grid {
+        grid-template-columns: repeat(3, 1fr);
+      }
+      .so-field {
+        width: 100%;
+      }
+      h1,
+      h2 {
+        font-size: 28px;
+      }
+      header {
+        height: 74px;
+      }
+      .so-brand {
+        font-size: 24px;
+      }
+    }
+    @media (max-width: 480px) {
+      header .stack {
+        gap: 6px;
+        font-size: 12px;
+      }
+      header .so-button {
+        padding: 0 8px;
+        font-size: 12px;
+      }
+      header .so-brand {
+        font-size: 21px;
+      }
+    }
+  </style>
+  <header>
+    <span class="so-brand"><img src="brand/sailboat.webp" alt="" />Sorolla</span>
+    <div class="stack">
+      <a href="overview.html">Style sheet</a><button id="theme" class="so-button">Dark mode</button>
+    </div>
+  </header>
+  <main>
+    <section style="margin-top: 20px">
+      <div class="row">
+        <h1>Sorolla Blue</h1>
+        <small>OKLCH · 248°</small>
+      </div>
+      <p>
+        One blue for primary actions, with lighter shades for selection and focus. Select a swatch to copy
+        its hex value.
+      </p>
+      <div id="paints"></div>
+      <div class="preview">
+        <div class="row bar">
+          <div>
+            <strong>Valencia</strong>
+            <p id="subtitle">Design canvas · 6 frames</p>
+          </div>
+          <div class="stack" role="group" aria-label="Preview mode">
+            <button class="so-button" aria-pressed="true" data-caption="Design canvas · 6 frames">
+              Design</button
+            ><button class="so-button" aria-pressed="false" data-caption="Web preview · 1440 × 900">
+              Preview</button
+            ><button class="so-button" aria-pressed="false" data-caption="Review · 3 changes">
+              Changes
+            </button>
+          </div>
+          <a class="so-button primary" href="tokens.css" download>Export CSS</a>
+        </div>
+      </div>
+      <details>
+        <summary>Interface colors &amp; painting references</summary>
+        <div id="colors"></div>
+        <p>
+          The canvas and panel keep their original backgrounds. The accent stays at 248° in OKLCH, with less
+          chroma near white and black. The primary button keeps the same blue in both themes. Links brighten
+          on dark panels.
+        </p>
+        <p>
+          The blue comes from a digital interpretation of
+          <a
+            href="https://www.cultura.gob.es/msorolla/gl/colecciones/colecciones-del-museo/pintura/paseo-mar.html"
+            >Paseo a la orilla del mar</a
+          >
+          and the pigment mixtures described in the Museo Sorolla catalogue
+          <a
+            href="https://www.cultura.gob.es/msorolla/en/dam/jcr%3A92848ecd-7b90-4508-95ec-51a5c67401f5/cat-logo-color-mar.pdf"
+            >El color del mar</a
+          >. See also the
+          <a
+            href="https://www.uv.es/uvweb/college/en/news-release/university-valencia-analyses-sketches-sorolla-s-las-visiones-de-espanya-views-spain-1285846070123/Noticia.html?id=1285890233784"
+            >University of Valencia pigment study</a
+          >.
+        </p>
+      </details>
+    </section>
+    <section>
+      <div class="row"><h2>Thinking effort</h2></div>
+      <p>
+        The waterline rises with each level. A sparkle marks the model default. Select an icon to download
+        its SVG.
+      </p>
+      <div id="dials"></div>
+    </section>
+    <section>
+      <div class="row">
+        <h2>Interface icons</h2>
+        <div class="stack">
+          <select class="so-field" id="size" aria-label="Icon size">
+            <option>16px</option>
+            <option>20px</option>
+            <option selected>24px</option>
+            <option>32px</option></select
+          ><input class="so-field" type="search" id="search" aria-label="Search icons" />
+        </div>
+      </div>
+      <div class="row">
+        <p id="count" aria-live="polite"></p>
+        <a href="icons.svg" download>Download sprite</a>
+      </div>
+      <div class="grid" id="gallery"></div>
+    </section>
+    <section>
+      <div class="row">
+        <h2>Type &amp; controls</h2>
+        <a href="components.css" download>Component CSS</a>
+      </div>
+      <div class="row sample">
+        <div>
+          <h2>Valencia at dusk</h2>
+          <p>Design canvas · 6 frames</p>
+          <small>1440 × 900</small>
+        </div>
+        <div class="stack">
+          <a class="so-button" href="brand/monogram.png" download>Monogram</a
+          ><a class="so-button primary" href="brand/sailboat.png" download>Save sailboat</a>
+        </div>
+      </div>
+      <p>
+        <a href="overview.html#type">View the type scale</a> for font families, weights, sizes and line
+        heights. Space elements by 4, 8, 12, 16, 24, 32 or 48 px.
+      </p>
+    </section>
+    <section><h2>Brand assets</h2></section>
+    <br />
+    <div class="pair">
+      <div class="hero">
+        <span class="so-brand"><img src="brand/sailboat.png" alt="" />Sorolla</span>
+      </div>
+      <div class="hero dark">
+        <span class="so-brand"><img src="brand/sailboat.png" alt="" />Sorolla</span>
+      </div>
+    </div>
+    <div class="labels">
+      <div class="stack">
+        <a href="brand/sailboat.png" download>Transparent boat</a
+        ><a href="brand/sailboat.webp" download>WebP</a><a href="brand/favicon.png" download>Favicon</a>
+      </div>
+      <div class="stack">
+        <a href="brand/wordmark-ink.png" download>Ink wordmark</a
+        ><a href="brand/wordmark-ivory.png" download>Ivory wordmark</a
+        ><a href="brand/app-icon.png" download>App icon</a>
+      </div>
+    </div>
+  </main>
+  <div id="status" role="status"></div>
+  <script src="catalog.js"></script>
+  <script>
+    const palette = {
+      text: 'Text',
+      secondary: 'Secondary',
+      muted: 'Muted',
+      border: 'Divider',
+      bg: 'Canvas',
+      panel: 'Panel',
+    }
+    const get = (id) => document.getElementById(id)
+    const paints = {
+      blue: 'Link',
+      'action-hover': 'Hover',
+      action: 'Primary',
+      focus: 'Focus',
+      selection: 'Selection',
+      tint: 'Tint',
+    }
+    document.querySelectorAll('.bar button').forEach(
+      (button) =>
+        (button.onclick = () => {
+          document
+            .querySelectorAll('.bar button')
+            .forEach((item) => item.setAttribute('aria-pressed', String(item === button)))
+          get('subtitle').textContent = button.dataset.caption
+        }),
+    )
+    for (const level of ['default', 'minimal', 'low', 'medium', 'high', 'extra-high', 'max']) {
+      const label = level[0].toUpperCase() + level.slice(1).replace('-', ' ')
+      const src = 'icons/effort-' + level + '.svg'
+      get('dials').insertAdjacentHTML(
+        'beforeend',
+        '<a download href="' + src + '"><img class="line" alt="" src="' + src + '">' + label + '</a>',
+      )
+    }
+    get('size').onchange = (event) => get('gallery').style.setProperty('--size', event.target.value)
+    let timer
+    function swatches(id = 'colors', values = palette, prefix = '--ui-') {
+      get(id).replaceChildren()
+      for (const [key, label] of Object.entries(values)) {
+        const name = prefix + key
+        const hex = getComputedStyle(document.documentElement).getPropertyValue(name).trim().toUpperCase()
+        const b = document.createElement('button')
+        b.title = name
+        b.innerHTML =
+          '<span style="background:var(' + name + ')"></span>' + label + '<small>' + hex + '</small>'
+        b.onclick = async () => {
+          try {
+            await navigator.clipboard.writeText(hex)
+            get('status').textContent = 'Copied ' + hex
+            clearTimeout(timer)
+            timer = setTimeout(() => (get('status').textContent = ''), 1700)
+          } catch {
+            prompt('Copy ' + name, hex)
+          }
+        }
+        get(id).append(b)
+      }
+    }
+    get('theme').onclick = () => {
+      const dark = document.documentElement.dataset.theme !== 'dark'
+      document.documentElement.dataset.theme = dark ? 'dark' : 'light'
+      get('theme').textContent = dark ? 'Light mode' : 'Dark mode'
+      swatches()
+      swatches('paints', paints)
+    }
+    function gallery() {
+      const matches = icons.filter((name) =>
+        name.includes(get('search').value.toLowerCase().trim().replaceAll(' ', '-')),
+      )
+      get('count').textContent =
+        matches.length + ' of ' + icons.length + ' · Select an icon to download its SVG.'
+      get('gallery').innerHTML = matches
+        .map(
+          (name) =>
+            '<a download href="icons/' +
+            name +
+            '.svg"><img alt="" src="icons/' +
+            name +
+            '.svg">' +
+            name +
+            '</a>',
+        )
+        .join('')
+    }
+    get('search').placeholder = 'Search ' + icons.length + ' icons'
+    get('search').oninput = gallery
+    swatches()
+    swatches('paints', paints)
+    gallery()
+  </script>
+</html>

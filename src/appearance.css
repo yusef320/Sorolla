@@ -1,0 +1,761 @@
+@import '../design/tokens.css';
+
+:root {
+  --ui-font: 'Instrument Sans Variable', -apple-system, BlinkMacSystemFont, sans-serif;
+  --ui-weight-text: 400;
+  --ui-weight-medium: 500;
+  --ui-weight-strong: 600;
+  --ui-radius-button: 8px;
+  --ui-radius-segment: 6px;
+  --ui-radius-group: 9px;
+  --ui-radius-bar: 14px;
+  --ui-primary: var(--ui-selection);
+  --ui-primary-hover: color-mix(in srgb, var(--ui-blue) 12%, var(--ui-selection));
+  --ui-primary-ink: var(--ui-blue);
+  --ui-card: color-mix(in srgb, var(--ui-text) 4%, var(--ui-panel));
+  --ui-audio: #d2ecda;
+  --ui-audio-ink: #22603d;
+  --ui-audio-wave: #5db27d;
+  --ui-sans: var(--ui-font);
+}
+
+/* Keep embedded artboards independent of the editor theme. */
+iframe {
+  color-scheme: light;
+}
+
+html[data-theme='dark'] {
+  --ui-card: color-mix(in srgb, var(--ui-text) 6%, var(--ui-panel));
+  --ui-audio: #2b4d3a;
+  --ui-audio-ink: #c3ead0;
+  --ui-audio-wave: #7fc99a;
+  --nav: #1a2127;
+  --nav-rule: #38444e;
+  --chrome: #21282e;
+  --rail: #1f272c;
+  --bg: var(--ui-bg);
+  --ink: var(--ui-text);
+  --muted: var(--ui-muted);
+  --dim: var(--ui-muted);
+  --line: var(--ui-border);
+  --blue: var(--ui-focus);
+  --shadow: var(--ui-shadow);
+  color: var(--ui-text);
+}
+
+/* Low specificity preserves the custom behavior of swatches, toggles, pins,
+   the presentation HUD and controls that own their selected/disabled states. */
+:where(html[data-theme='dark']) {
+  button:not(:disabled):hover,
+  .pressed,
+  button[aria-expanded='true'] {
+    background: var(--ui-hover);
+  }
+  button:not(:disabled):active {
+    background: var(--ui-press);
+  }
+  button.active,
+  button.active:not(:disabled):hover {
+    color: var(--ui-blue);
+    background: var(--ui-selection);
+  }
+  input:not([type='color'], [type='range'], [type='checkbox'], [type='radio']),
+  textarea,
+  select {
+    background-color: var(--ui-control);
+    border-color: var(--ui-outline);
+  }
+  input:not([type='color']):focus,
+  textarea:focus {
+    border-color: var(--blue);
+  }
+  ::placeholder {
+    color: var(--ui-muted);
+  }
+  i {
+    background: var(--ui-border);
+  }
+}
+
+html[data-theme='dark'] {
+  /* Window navigation */
+  .sidebar {
+    --hover: var(--ui-hover);
+    --selected: var(--ui-selection);
+    color: var(--ui-text);
+  }
+  .tabs:not(.has-side, .has-chat) .navigator,
+  .design-tabs {
+    box-shadow: inset 0 -1px var(--line);
+  }
+  .tabs,
+  .navigator button,
+  .tab {
+    color: var(--ui-secondary);
+  }
+  .tab.chosen {
+    background: var(--ui-selection);
+    color: var(--ink);
+    box-shadow: inset 0 0 0 1px #fffdf60a;
+  }
+  .tab:not(.chosen):is(:hover, :focus-within) {
+    background: var(--ui-subtle);
+  }
+  .tab .close-tab {
+    color: var(--dim);
+  }
+
+  /* Canvas, filmstrip and floating controls */
+  .vh-stage {
+    background-color: var(--bg);
+  }
+  .rail {
+    background: var(--rail);
+  }
+  .rail-title span,
+  .thumb span,
+  .frame-title,
+  .frame-title svg.lucide,
+  .draft-stage > header,
+  .draft-stage > footer {
+    color: var(--ui-muted);
+  }
+  .thumb.current span {
+    color: var(--ui-blue);
+  }
+  .popover.sd-options {
+    --ui-subtle: var(--ui-panel);
+  }
+  .sd-options .sd-fields label:not(:focus-within) {
+    box-shadow: inset 0 0 0 1px var(--ui-border);
+  }
+  .rail .thumb:not(.lifted) > div {
+    box-shadow:
+      0 0 0 1px #fffdf626,
+      0 2px 6px #0002;
+  }
+  .toolbar > button,
+  .toolbar.palette > button[data-tool='insert'] {
+    color: var(--ui-secondary);
+  }
+  .frame-title button:hover,
+  .toolbar.palette > button:not(.active):not(:disabled):hover,
+  .toolbar.palette > button[aria-expanded='true']:not(.active),
+  .palette-popup button:not(:disabled):hover {
+    background: var(--ui-hover);
+  }
+  .frame-title button:hover svg.lucide,
+  .dimensions input {
+    color: var(--ink);
+  }
+  .paper {
+    box-shadow:
+      0 0 0 1px #ffffff13,
+      0 6px 18px #0003;
+  }
+  .toolbar,
+  .toolbar.palette,
+  .top > :is(.selected-tools, .workspace-controls),
+  .palette-popup,
+  .popover,
+  .inspector,
+  .motion,
+  .alignment-review,
+  .layer-menu,
+  .spacing-review,
+  .feedback-shade .feedback,
+  .cp-actions .popover,
+  .toast,
+  .fatal {
+    color: var(--ink);
+    background: var(--ui-elevated);
+    box-shadow: var(--ui-shadow);
+    border-color: transparent;
+  }
+  .toolbar .divider:before,
+  .spacing-group button:last-child::before {
+    background: var(--ui-outline);
+  }
+  .palette-hint kbd,
+  .draft-stage > header button,
+  .draft-stage > footer button,
+  .outline .layer-unlock {
+    background: var(--ui-control);
+    border-color: var(--ui-outline);
+    color: var(--ink);
+  }
+  .palette-popup button:not(:disabled):active,
+  .layer-menu button:not(:disabled):active {
+    background: var(--ui-active);
+  }
+  .palette-colors span,
+  .swatches button,
+  .sys .sys-palette button,
+  .sys-trio span {
+    box-shadow: inset 0 0 0 1px #ffffff30;
+  }
+  .palette-colors [aria-pressed='true'] span,
+  .palette-colors .picked span {
+    outline-color: var(--ink);
+  }
+  .palette-shapes .palette-figure {
+    background: var(--ui-secondary);
+  }
+  .palette-shapes button[aria-pressed='true'] .palette-figure {
+    background: var(--ui-blue);
+  }
+  .palette-apply,
+  .palette-adjust,
+  .spacing-group > div:last-child {
+    background: var(--ui-bg);
+  }
+  .palette-colors,
+  .spacing-group,
+  .spacing-issue,
+  .spacing-review p,
+  .spacing-ask,
+  .layer-menu hr {
+    border-color: var(--ui-outline);
+  }
+  .palette-popup header > button,
+  .palette-adjust span,
+  .palette-hint,
+  .spacing-review header button,
+  .spacing-selection,
+  .spacing-group span:last-child,
+  .layer-menu button > kbd,
+  .dimensions {
+    color: var(--ui-muted);
+  }
+  .palette-apply button,
+  .palette-line,
+  .palette-shapes button,
+  .spacing-review header > svg,
+  .spacing-ask svg,
+  .spacing-group button,
+  .spacing-issue,
+  .spacing-review p,
+  .layer-menu button > svg.lucide {
+    color: var(--ui-secondary);
+  }
+  .layer-choices button > svg.lucide:last-child {
+    color: var(--ui-blue);
+  }
+  .alignment-scope select:hover {
+    background: var(--ui-hover);
+  }
+  .layer-menu button:not(:disabled):is(:hover, :focus-visible, [aria-expanded='true']) {
+    background: var(--ui-hover);
+  }
+  .layer-menu button.destructive,
+  .layer-menu button.destructive svg.lucide {
+    color: var(--ui-error);
+  }
+  .layer-menu button.destructive:not(:disabled):is(:hover, :focus-visible) {
+    background: #f25c591c;
+  }
+  .palette-popup button[aria-pressed='true']:not(:disabled),
+  .spacing-issue button {
+    background: var(--ui-selection);
+    color: var(--ui-blue);
+  }
+  .palette-popup button[aria-pressed='true']:not(:disabled):hover,
+  .spacing-issue button:not(:disabled):hover {
+    background: #3c4c5f;
+  }
+  .palette-popup .palette-apply button[aria-pressed='true']:not(:disabled),
+  .spacing-group button:not(:disabled):hover {
+    color: var(--ink);
+    background: var(--ui-active);
+  }
+}
+
+html[data-theme='dark'] {
+  /* Chat transcript and composer */
+  .cp-mark:is(
+    [data-name='Copilot'],
+    [data-name='OpenCode'],
+    [data-name='OpenAI API'],
+    [data-name='Anthropic API']
+  ) {
+    filter: invert(1);
+  }
+  .cp-chat {
+    --muted: var(--ui-muted);
+    --line: var(--ui-border);
+    color: var(--ui-text);
+    background: var(--ui-panel);
+  }
+  .cp-move-boundary,
+  .cp-timeline > div {
+    border-color: var(--line);
+  }
+  .cp-move-boundary,
+  .cp-chat .menu > button svg,
+  .cp-timeline small,
+  .cp-feed article b small,
+  .cp-timeline summary > time,
+  .cp-record time,
+  .cp-reading,
+  .cp-links button svg:last-child,
+  .cp-attach-menu button > svg:last-child:not(:first-child) {
+    color: var(--ui-muted);
+  }
+  .cp-chat > header,
+  .cp-chat > header > button,
+  .cp-context,
+  .cp-timeline,
+  .cp-compare .row button,
+  .cp-actions .cp-mic,
+  .cp-attach-menu button > svg:first-child {
+    color: var(--ui-secondary);
+  }
+  .cp-chat > header > .menu > button,
+  .cp-timeline summary:hover {
+    color: var(--ink);
+  }
+  .cp-changes summary:hover {
+    background: var(--ui-hover);
+  }
+  .cp-feed .cp-user,
+  .cp-compare-tools > .row {
+    background: var(--ui-subtle);
+    border-color: var(--ui-outline);
+  }
+  .cp-media-edit textarea,
+  .cp-media-fields :is(input, select),
+  .mq-eleven-form input {
+    background: var(--ui-surface, var(--ui-elevated));
+    border-color: var(--ui-outline);
+    color: var(--ink);
+  }
+  .nd-composer {
+    background: var(--ui-elevated);
+    box-shadow:
+      0 0 0 1px var(--ui-outline),
+      0 2px 6px #0001;
+  }
+  .nd-composer:focus-within {
+    box-shadow:
+      0 0 0 1px #71716e,
+      0 3px 12px #0002;
+  }
+  .cp-box textarea::placeholder,
+  .nd-composer textarea::placeholder,
+  .feedback.note textarea::placeholder,
+  .pref-instructions textarea::placeholder,
+  .mq-panel :is(textarea, input)::placeholder {
+    color: var(--ui-muted);
+  }
+  .nd-composer textarea,
+  .nd-composer textarea:focus {
+    background: transparent;
+  }
+  .cp-chat .cp-actions .menu:first-child > button,
+  .cp-links button,
+  .cp-chat .cp-files button {
+    background: var(--ui-control);
+    color: var(--ui-secondary);
+  }
+  .cp-chat .cp-actions .menu:first-child > button:is(:hover, [aria-expanded='true']) {
+    background: var(--ui-active);
+  }
+  .cp-attach-menu .cp-done-pick,
+  .cp-attach-menu button[aria-pressed='true'] {
+    color: var(--ui-blue);
+    background: var(--ui-selection);
+  }
+  .cp-attach-menu .cp-done-pick:not(:disabled):hover {
+    background: #3c4c5f;
+  }
+  .cp-links button svg,
+  .cp-file-chip > svg {
+    color: var(--ui-blue);
+  }
+  .cp-drop,
+  .nd-drop {
+    background: #293441f5;
+    color: var(--ui-blue);
+  }
+
+  /* Dialog surfaces and reusable states */
+  .veil,
+  .modal::backdrop,
+  .move-chat::backdrop,
+  .version-history::backdrop,
+  .nd-root::backdrop,
+  .search-panel::backdrop,
+  dialog.handoff::backdrop {
+    background: #08080780;
+  }
+  .modal,
+  .nd-root,
+  .preferences-sheet,
+  .version-history,
+  .mq-panel,
+  dialog.handoff {
+    color: var(--ink);
+    background: var(--ui-panel);
+    box-shadow: var(--ui-sheet);
+    border-color: transparent;
+  }
+  .modal p,
+  .vh-title,
+  .vh-version small,
+  .vh-version time,
+  .vh-preview figcaption span,
+  .start-mode button {
+    color: var(--ui-muted);
+  }
+  .vh-save,
+  .vh-footer button:not(.primary) {
+    border-color: var(--ui-outline);
+  }
+  .start-mode {
+    background: var(--ui-subtle);
+  }
+  .vh-preview figcaption,
+  .vh-footer > span {
+    color: var(--ui-secondary);
+  }
+  .vh-header button[aria-pressed='true'],
+  .vh-version[aria-pressed='true'],
+  .vh-version[aria-pressed='true']:hover,
+  .preferences-sheet nav button[aria-current='page'],
+  .mq-panel aside button[aria-pressed='true'],
+  .mq-panel aside button[aria-current] {
+    color: var(--ui-blue);
+    background: var(--ui-selection);
+  }
+  .vh-version[aria-pressed='true'] :is(small, time),
+  .preferences-sheet nav button[aria-current='page'] svg {
+    color: var(--ui-blue);
+  }
+  .mq-panel .mq-tabs button[aria-pressed='true']:hover,
+  .mq-tabs button[aria-pressed='true'],
+  .start-mode [aria-pressed='true'],
+  .cp-compare .row button[aria-pressed='true'] {
+    background: var(--ui-active);
+    color: var(--ink);
+  }
+  .spacing-review p svg,
+  .cp-done,
+  .mq-account span,
+  .mq-item .lucide-check {
+    color: var(--ui-good);
+  }
+  .cp-composer .cp-setup,
+  .nd-composer > small,
+  .nd-inner [role='alert'],
+  .sys .sys-warning,
+  .sys .sys-heading .sys-warning {
+    color: var(--ui-warn);
+  }
+  .sys-issue,
+  .import-design [role='alert'],
+  .vh-footer [role='alert'],
+  .mq-panel [role='alert'],
+  .mq-account [role='alert'],
+  .handoff-error {
+    color: var(--ui-error);
+  }
+
+  /* Settings and media */
+  .preferences-sheet {
+    --p-ink: var(--ui-text);
+    --p-note: var(--ui-muted);
+    --p-edge: var(--ui-border);
+    --p-tint: var(--nav);
+    --p-blue: var(--ui-blue);
+  }
+  .preferences-sheet .cp-account-heading > div {
+    background: var(--nav);
+  }
+  .preferences-sheet .cp-account-heading > div button[aria-pressed='true'] {
+    background: var(--ui-control);
+  }
+  .preferences-sheet .cp-account button.cp-account-action {
+    color: var(--ui-blue);
+    background: var(--ui-selection);
+  }
+  .preferences-sheet .cp-account button.cp-account-action:not(:disabled):hover {
+    background: #3c4c5f;
+  }
+  .preferences-sheet nav button,
+  .preferences-sheet nav button svg,
+  .pref-choice svg,
+  .pref-combo,
+  .mq-account p,
+  .mq-settings p,
+  .mq-tabs button,
+  .mq-source,
+  .mq-heading button {
+    color: var(--ui-secondary);
+  }
+  .mq-destination svg {
+    color: var(--ui-muted);
+  }
+  .pref-line + .pref-line,
+  .pref-combo + .pref-combo,
+  .pref-instructions textarea,
+  .mq-account {
+    border-color: var(--ui-border);
+  }
+  .pref-line input[role='switch']:not(:checked),
+  .sys-follow input:not(:checked) {
+    background: #585856;
+  }
+  .pref-line input[role='switch']:checked {
+    background: var(--ui-action);
+  }
+  .pref-range input[type='range'] {
+    background-color: transparent;
+  }
+  .pref-filter {
+    color: var(--ui-muted);
+    box-shadow: 0 0 0 6px var(--ui-panel);
+  }
+  .pref-filter:focus-within {
+    box-shadow:
+      0 0 0 2px #579eff70,
+      0 0 0 6px var(--ui-panel);
+  }
+  .pref-canvas {
+    background-color: var(--ui-bg);
+  }
+  .pref-canvas.with-grid {
+    background-image: radial-gradient(var(--ui-grid) 0.85px, transparent 0.9px);
+  }
+  .mq-panel {
+    --quiet: var(--ui-muted);
+    --edge: var(--ui-border);
+    --tint: var(--nav);
+    --accent: var(--ui-blue);
+  }
+  .mq-tabs,
+  .mq-panel .mq-player.mq-video {
+    background: var(--nav);
+  }
+  .pref-choice select,
+  .pref-combo kbd,
+  .mq-panel :is(input, textarea, select),
+  .mq-account input,
+  .mq-options button,
+  .mq-feedback button:not(.primary),
+  .mq-result footer button:not(.primary) {
+    color: var(--ink);
+    background-color: var(--ui-control);
+    border-color: var(--ui-outline);
+  }
+  .mq-pending strong {
+    color: var(--ink);
+  }
+  .mq-destination select:hover {
+    background: var(--ui-active);
+  }
+}
+
+html[data-theme='dark'] {
+  /* New design, system editor, repository import */
+  .sys {
+    --sys-fill: var(--ui-blue);
+    --sys-track: var(--ui-outline);
+    --edge: var(--ui-border);
+    --tint: var(--ui-control);
+    --muted: var(--ui-muted);
+    color: var(--ink);
+  }
+  .sys-source button,
+  .sys footer > button:not(.primary, .sys-reset) {
+    background: var(--ui-control);
+    box-shadow: var(--ui-hairline);
+  }
+  .sys .sys-source button:hover,
+  .sys footer > button:not(.primary):hover,
+  .sys .sys-intro button:hover,
+  .nd-formats button:not(:disabled):hover {
+    background: var(--ui-active);
+  }
+  .sys .sys-source button[aria-pressed='true'],
+  .nd-formats button[aria-pressed='true'],
+  .nd-formats button[aria-pressed='true']:hover {
+    color: var(--ui-blue);
+    background: var(--ui-selection);
+    box-shadow: inset 0 0 0 1px #4f80b9;
+  }
+  .sys .sys-name input[aria-label] {
+    background: var(--ui-subtle);
+    border-color: var(--ui-border);
+  }
+  .sys .sys-name input:focus {
+    border-color: var(--blue);
+  }
+  .sys-color,
+  .sys-font {
+    background: var(--ui-subtle);
+    box-shadow: var(--ui-hairline);
+  }
+  .sys-color.chosen,
+  .sys-color:focus-within,
+  .sys-font:focus-within,
+  .sys-number:focus-within {
+    box-shadow: 0 0 0 1.5px var(--ui-blue);
+  }
+  .sys .sys-color input[type='text'],
+  .sys .sys-font select {
+    background: transparent;
+  }
+  .sys .sys-font select:hover,
+  .nd-field:hover {
+    background: var(--ui-hover);
+  }
+  .sys .sys-number input[type='number'],
+  .sys-row select {
+    color: var(--ink);
+  }
+  .sys-composer {
+    border-color: var(--ui-outline);
+    background: var(--ui-elevated);
+  }
+  .sys-composer:focus-within {
+    border-color: #71716e;
+  }
+  .sys-trio span {
+    outline-color: var(--ui-control);
+  }
+  .sys-name svg,
+  .sys .sys-reset,
+  .sys-intro button svg,
+  .sys-compose-row svg,
+  .sys .sys-disclosure,
+  .sys-waiting,
+  .nd-inner header button,
+  .nd-path,
+  .nd-summary,
+  .nd-inner footer span {
+    color: var(--ui-muted);
+  }
+  .sys-dimension svg,
+  .sys .sys-intro p,
+  .sys .sys-transcript button,
+  .sys .sys-compose-row button:first-child,
+  .sys-number,
+  .nd-model,
+  .nd-customize,
+  .nd-row .cp-mic,
+  .nd-caption button,
+  .nd-options,
+  .nd-inner footer button,
+  .nd-formats button svg,
+  .import-design p {
+    color: var(--ui-secondary);
+  }
+  .nd-formats button {
+    background: var(--ui-subtle);
+    color: var(--ui-secondary);
+  }
+  .nd-inner footer {
+    border-color: var(--ui-border);
+  }
+  .import-drop {
+    background: var(--ui-subtle);
+    border-color: #6a6a67;
+  }
+  .import-drop.over {
+    background: var(--ui-selection);
+    border-color: var(--blue);
+  }
+  .import-art svg {
+    background: var(--ui-control);
+    border-color: var(--ui-outline);
+    color: var(--ui-muted);
+  }
+  .import-art svg + svg {
+    color: var(--ui-blue);
+  }
+
+  /* Comments, feedback and handoff */
+  .feedback-count,
+  .feedback header small,
+  .review-head small,
+  .feedback .review-summary,
+  .no-comments,
+  .handoff header button,
+  .handoff-goal span,
+  .handoff-model > span,
+  .handoff-note {
+    color: var(--ui-muted);
+  }
+  .feedback header button,
+  .review-list .row button,
+  .feedback footer button,
+  .handoff-paths,
+  .handoff p,
+  .handoff-doc-title {
+    color: var(--ui-secondary);
+  }
+  .review-summary button,
+  .review-head .review-open:not(:disabled):hover {
+    color: var(--ui-blue);
+  }
+  .review-list article:hover,
+  .handoff-model label:hover,
+  .handoff-model label:focus-within {
+    background: var(--ui-hover);
+  }
+  .review-list article.chosen {
+    background: var(--ui-selection);
+  }
+  .feedback.note textarea {
+    background-color: transparent;
+  }
+  .review-head .review-open,
+  .handoff-map strong,
+  .handoff-paths code {
+    color: var(--ink);
+  }
+  .feedback footer,
+  .handoff-paths,
+  .handoff-doc,
+  .handoff-doc-title,
+  .handoff-note {
+    border-color: var(--ui-border);
+  }
+  .handoff-doc:focus-within {
+    border-color: var(--blue);
+  }
+  .no-comments button,
+  .handoff-map {
+    color: var(--ui-secondary);
+    background: var(--ui-control);
+  }
+
+  /* Keep the same emphasis hierarchy as the light theme. */
+  button.primary,
+  .cp-actions .cp-send,
+  .cp-record .cp-accept,
+  .nd-row .nd-send,
+  .sys .sys-submit,
+  .feedback footer .primary,
+  .draft-stage > footer button.primary {
+    color: var(--ui-primary-ink);
+    background: var(--ui-primary);
+  }
+  .sys .sys-submit svg {
+    color: inherit;
+  }
+  button.primary:not(:disabled):hover,
+  .cp-actions .cp-send:enabled:hover,
+  .cp-record .cp-accept:hover,
+  .nd-row .nd-send:not(:disabled):hover,
+  .sys .sys-submit:hover,
+  .feedback footer .primary:not(:disabled):hover {
+    color: var(--ui-primary-ink);
+    background: var(--ui-primary-hover);
+  }
+  .cp-actions .cp-send:disabled,
+  .feedback footer .primary:disabled {
+    color: var(--ui-muted);
+    background: var(--ui-control);
+  }
+}

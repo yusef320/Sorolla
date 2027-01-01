@@ -1,0 +1,74 @@
+.modal:has(.text-editor) {
+  width: min(534px, 94vw);
+}
+.te-controls,
+.te-controls [role='group'],
+.te-colors,
+.te-colors label {
+  display: flex;
+  align-items: center;
+}
+.te-controls,
+.te-colors {
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.te-controls select {
+  flex: 1;
+  min-width: 110px;
+  font-size: 13px;
+}
+.te-controls [role='group'] button {
+  width: 27px;
+  height: 28px;
+  padding: 0;
+  min-width: 0;
+  border-radius: var(--ui-radius-small);
+}
+.te-controls button[aria-pressed='true'] {
+  color: var(--ui-blue);
+  background: var(--ui-selection);
+}
+.te-controls .palette-adjust {
+  height: 30px;
+  background: var(--ui-subtle);
+}
+.text-editor textarea {
+  display: block;
+  min-height: 145px;
+  max-height: 42vh;
+  line-height: 1.26;
+  padding: 16px;
+  margin: 14px 0;
+  caret-color: currentColor;
+}
+.text-editor textarea:focus {
+  box-shadow: 0 0 0 2px var(--ui-tint);
+  border-color: var(--ui-focus);
+}
+.te-colors label {
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: var(--ui-secondary);
+  gap: 7px;
+  cursor: pointer;
+  padding: 4px 8px;
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-radius);
+}
+.te-colors input[type='color'] {
+  width: 20px;
+  height: 20px;
+}
+.te-colors input::-webkit-color-swatch-wrapper {
+  padding: 0;
+}
+.te-colors input::-webkit-color-swatch {
+  border: 1px solid #0002;
+  border-radius: 5px;
+}
+.te-colors .palette-colors {
+  grid-template-columns: repeat(11, minmax(0, 1fr));
+  flex: 1;
+  min-width: min(100%, 274px);
+}

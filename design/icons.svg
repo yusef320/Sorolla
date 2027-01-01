@@ -1,0 +1,162 @@
+<svg xmlns="http://www.w3.org/2000/svg">
+<symbol id="so-arrow-left" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+  <path d="M20.5 12h-17m7-7-7 7 7 7"/>
+</symbol>
+<symbol id="so-arrow-right" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+  <path d="M3.5 12h17m-7-7 7 7-7 7"/>
+</symbol>
+<symbol id="so-arrow-up" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+  <path d="M12 20.5v-17m-7 7 7-7 7 7"/>
+</symbol>
+<symbol id="so-canvas" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">
+  <path d="M7 2v20M17 2v20M2 7h20M2 17h20"/>
+</symbol>
+<symbol id="so-chat" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">
+  <path d="M21.5 11c0 4.7-4.2 8-9.5 8a12 12 0 0 1-3-.4C7.2 20 5.3 20.8 3.5 21c1.1-1.4 1.6-2.9 1.6-4.5A7.4 7.4 0 0 1 2.5 11c0-4.5 4.2-8 9.5-8s9.5 3.5 9.5 8Z"/>
+</symbol>
+<symbol id="so-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+  <path d="M4 12l5 5L20 6"/>
+</symbol>
+<symbol id="so-chevron-down" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+  <path d="M5.5 9 12 15.5 18.5 9"/>
+</symbol>
+<symbol id="so-chevron-left" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+  <path d="M15 5.5 8.5 12l6.5 6.5"/>
+</symbol>
+<symbol id="so-chevron-right" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+  <path d="M9 5.5l6.5 6.5L9 18.5"/>
+</symbol>
+<symbol id="so-clock" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">
+  <path d="M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0ZM12 7v5l3 2"/>
+</symbol>
+<symbol id="so-code" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">
+  <path d="M7 7l-5 5 5 5M17 7l5 5-5 5M14 4l-4 16"/>
+</symbol>
+<symbol id="so-compose" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">
+  <path d="M12 4.5H7.5q-4 0-4 4v8q0 4 4 4h8q4 0 4-4V12M9 15l.7-3L19 2.7q.8-.8 1.8.2t.2 1.8L12 14.2Z"/>
+</symbol>
+<symbol id="so-copy" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">
+  <path d="M11 8h7q3 0 3 3v8q0 3-3 3h-7q-3 0-3-3v-8q0-3 3-3ZM16 5q0-3-3-3H6Q3 2 3 5v8q0 3 2 3"/>
+</symbol>
+<symbol id="so-cursor" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">
+  <path d="M4.5 4q-.4-1.4 1-.7l14.25 8.5q1 .6-.25 1L13 14l-3 6q-.6 1-1-.25Z"/>
+</symbol>
+<symbol id="so-display" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">
+  <path d="M5 3h14q3 0 3 3v8q0 3-3 3H5q-3 0-3-3V6q0-3 3-3ZM12 17v4M8 21h8"/>
+</symbol>
+<symbol id="so-download" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">
+  <path d="M12 2v13m-5-5 5 5 5-5M3 15v3q0 3 3 3h12q3 0 3-3v-3"/>
+</symbol>
+<symbol id="so-effort-default" viewBox="0 0 24 24" fill="currentColor">
+  <circle cx="12" cy="12" r="9.75" fill="none" stroke="currentColor" stroke-width="1.75"/>
+  <path d="M12 5.6C13 10.1 13.9 11 18.4 12C13.9 13 13 13.9 12 18.4C11 13.9 10.1 13 5.6 12C10.1 11 11 10.1 12 5.6Z"/>
+</symbol>
+<symbol id="so-effort-extra-high" viewBox="0 0 24 24" fill="currentColor">
+  <circle cx="12" cy="12" r="9.75" fill="none" stroke="currentColor" stroke-width="1.75"/>
+  <path d="M6.638 7.5q2.681 -2.2 5.362 0T17.362 7.5A7 7 0 1 1 6.638 7.5Z"/>
+</symbol>
+<symbol id="so-effort-high" viewBox="0 0 24 24" fill="currentColor">
+  <circle cx="12" cy="12" r="9.75" fill="none" stroke="currentColor" stroke-width="1.75"/>
+  <path d="M5.292 10q3.354 -2.75 6.708 0T18.708 10A7 7 0 1 1 5.292 10Z"/>
+</symbol>
+<symbol id="so-effort-low" viewBox="0 0 24 24" fill="currentColor">
+  <circle cx="12" cy="12" r="9.75" fill="none" stroke="currentColor" stroke-width="1.75"/>
+  <path d="M5.675 15q3.162 -2.59 6.325 0T18.325 15A7 7 0 0 1 5.675 15Z"/>
+</symbol>
+<symbol id="so-effort-max" viewBox="0 0 24 24" fill="currentColor">
+  <circle cx="12" cy="12" r="9.75" fill="none" stroke="currentColor" stroke-width="1.75"/>
+  <circle cx="12" cy="12" r="7"/>
+</symbol>
+<symbol id="so-effort-medium" viewBox="0 0 24 24" fill="currentColor">
+  <circle cx="12" cy="12" r="9.75" fill="none" stroke="currentColor" stroke-width="1.75"/>
+  <path d="M5.018 12.5q3.491 -2.86 6.982 0T18.982 12.5A7 7 0 0 1 5.018 12.5Z"/>
+</symbol>
+<symbol id="so-effort-minimal" viewBox="0 0 24 24" fill="currentColor">
+  <circle cx="12" cy="12" r="9.75" fill="none" stroke="currentColor" stroke-width="1.75"/>
+  <path d="M7.101 17q2.449 -2.01 4.899 0T16.899 17A7 7 0 0 1 7.101 17Z"/>
+</symbol>
+<symbol id="so-expand" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">
+  <path d="M3.75 10V4.75q0-1 1-1H10m4 0h5.25q1 0 1 1V10m0 4v5.25q0 1-1 1H14M3.75 14v5.25q0 1 1 1H10"/>
+</symbol>
+<symbol id="so-file-code" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">
+  <path d="M14 2H7Q4 2 4 5v14q0 3 3 3h10q3 0 3-3V8l-6-6v4q0 2 2 2h4M10 12l-2.5 2.5L10 17m4-5 2.5 2.5L14 17"/>
+</symbol>
+<symbol id="so-folder-open" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">
+  <path d="M2 16V8q0-4 4-4h2q1.5 0 2.5 1l1 1q.8.8 2.5.8h3q2 0 2.7 1.2M2 16q0 4 4 4h11q3 0 3.7-3l1.3-5q.5-2-2-2H8q-2.5 0-3 2.5l-1.4 6"/>
+</symbol>
+<symbol id="so-folder" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">
+  <path d="M2 8q0-4 4-4h2q1.5 0 2.5 1l1 1q.8.8 2.5.8h4q4 0 4 4V16q0 4-4 4H6q-4 0-4-4ZM2 10h19"/>
+</symbol>
+<symbol id="so-git-branch" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">
+  <path d="M6.5 4v12m0 0c0-6.5 11-2 11-8.5M9 18.5a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0ZM20 5a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0Z"/>
+</symbol>
+<symbol id="so-image" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">
+  <path d="M7 4.25h10c3.4 0 4.75 1.35 4.75 4.75v6c0 3.4-1.35 4.75-4.75 4.75H7c-3.4 0-4.75-1.35-4.75-4.75V9C2.25 5.6 3.6 4.25 7 4.25ZM3.25 18l5.5-5.5q1.25-1.25 2.5 0l6.9 6.9M14 15.25l2.2-2.2q1.05-1.05 2.1 0l3.2 3.2M16.5 9a1.2 1.2 0 1 1-2.4 0 1.2 1.2 0 1 1 2.4 0Z"/>
+</symbol>
+<symbol id="so-info" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">
+  <path d="M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0ZM11 11h1v5m-1 0h2M12 7.5v.1"/>
+</symbol>
+<symbol id="so-layers" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">
+  <path d="M3.3 7.9q-1.5-.8 0-1.5l7.3-3.5q1.4-.7 2.8 0l7.3 3.5q1.5.7 0 1.5l-7.3 3.5q-1.4.7-2.8 0ZM2.5 12l8.1 3.9q1.4.7 2.8 0l8.1-3.9M2.5 16.5l8.1 3.9q1.4.7 2.8 0l8.1-3.9"/>
+</symbol>
+<symbol id="so-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">
+  <path d="M21 14A9 9 0 0 1 10 3a9.1 9.1 0 1 0 11 11Z"/>
+</symbol>
+<symbol id="so-phone" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">
+  <path d="M9 2h6q4 0 4 4v12q0 4-4 4H9q-4 0-4-4V6q0-4 4-4ZM10 19h4"/>
+</symbol>
+<symbol id="so-play" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">
+  <path d="M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0ZM10 8l6 4-6 4Z"/>
+</symbol>
+<symbol id="so-plus" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+  <path d="M4 12h16M12 4v16"/>
+</symbol>
+<symbol id="so-pull-request" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">
+  <path d="M5 8v8M7.5 5.5a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0ZM7.5 18.5a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0ZM21 18.5a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0ZM18.5 16v-6q0-4-4-4h-3m3-3-3 3 3 3"/>
+</symbol>
+<symbol id="so-rotate-cw" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">
+  <path d="M20 10a8.3 8.3 0 1 0-.3 5M20 4v6h-6"/>
+</symbol>
+<symbol id="so-sailboat" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">
+  <path d="M2.5 16.5h19l-3 3.25q-.75.75-2.5.75H8q-1.75 0-2.5-.75ZM12 2.5Q6.5 7 4 13h8ZM15.5 6l4.5 7h-4.5"/>
+</symbol>
+<symbol id="so-search" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+  <path d="M17.5 10.5a7 7 0 1 1-14 0 7 7 0 1 1 14 0Zm-2 5 5.5 5.5"/>
+</symbol>
+<symbol id="so-share" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">
+  <path d="M12 15V2m-5 5 5-5 5 5M7 10H6q-2 0-2 2v7q0 3 3 3h10q3 0 3-3v-7q0-2-2-2h-1"/>
+</symbol>
+<symbol id="so-sidebar" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">
+  <path d="M7 4.25h10c3.4 0 4.75 1.35 4.75 4.75v6c0 3.4-1.35 4.75-4.75 4.75H7c-3.4 0-4.75-1.35-4.75-4.75V9C2.25 5.6 3.6 4.25 7 4.25ZM9 4.5v15M5.2 8h.9m-.9 3h.9"/>
+</symbol>
+<symbol id="so-sliders" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">
+  <path d="M3 7h4m5 0h9M3 17h9m5 0h4M12 7a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0ZM17 17a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0Z"/>
+</symbol>
+<symbol id="so-sparkles" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">
+  <path d="M10 4Q11 12 18 13Q11 14 10 22Q9 14 2 13Q9 12 10 4ZM19 2v6m-3-3h6"/>
+</symbol>
+<symbol id="so-star" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">
+  <path d="M12 2l3 6.5 7 .9-5.2 4.9 1.4 7-6.2-3.5-6.2 3.5 1.4-7L2 9.4l7-.9Z"/>
+</symbol>
+<symbol id="so-stop" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">
+  <path d="M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0ZM9 9h6v6H9Z"/>
+</symbol>
+<symbol id="so-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">
+  <path d="M17 12a5 5 0 1 1-10 0 5 5 0 1 1 10 0ZM12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/>
+</symbol>
+<symbol id="so-terminal" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">
+  <path d="M7 4.25h10c3.4 0 4.75 1.35 4.75 4.75v6c0 3.4-1.35 4.75-4.75 4.75H7c-3.4 0-4.75-1.35-4.75-4.75V9C2.25 5.6 3.6 4.25 7 4.25ZM6.5 9 10 12l-3.5 3M13 15h4"/>
+</symbol>
+<symbol id="so-text" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">
+  <path d="M4 8V5h16v3m-8-3v15m-4 0h8"/>
+</symbol>
+<symbol id="so-waveform" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+  <path d="M3 10v4m4.5-8.5v13M12 3v18m4.5-14v10M21 10v4"/>
+</symbol>
+<symbol id="so-window" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">
+  <path d="M7 4.25h10c3.4 0 4.75 1.35 4.75 4.75v6c0 3.4-1.35 4.75-4.75 4.75H7c-3.4 0-4.75-1.35-4.75-4.75V9C2.25 5.6 3.6 4.25 7 4.25ZM2.5 9h19"/>
+</symbol>
+<symbol id="so-x" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+  <path d="M6 6l12 12M6 18 18 6"/>
+</symbol>
+</svg>

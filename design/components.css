@@ -1,0 +1,57 @@
+.so-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.276em;
+  color: var(--ui-text);
+  font: var(--type-webmark);
+  letter-spacing: var(--tracking-wordmark);
+  text-decoration: none;
+}
+.so-brand img {
+  width: 1.31em;
+  height: 1.31em;
+  flex: none;
+}
+.so-button,
+.so-field {
+  box-sizing: border-box;
+  height: var(--ui-control-large);
+  padding: 0 14px;
+  font: var(--type-control);
+  color: var(--ui-text);
+  border: 0;
+}
+.so-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  cursor: pointer;
+  background: var(--ui-fill);
+  border-radius: var(--ui-round);
+  text-decoration: none;
+}
+.so-button:hover {
+  background: var(--ui-fill-hover);
+}
+.so-button.primary {
+  background: var(--ui-action);
+  color: var(--ui-on-action);
+}
+.so-button.primary:hover {
+  background: var(--ui-action-hover);
+}
+.so-button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.so-field {
+  background: var(--ui-panel);
+  border: 1px solid var(--ui-field-edge);
+  border-radius: var(--ui-radius);
+  min-width: 0;
+}
+:where(.so-field, .so-button, .so-brand):focus-visible {
+  outline: 2px solid var(--ui-focus);
+  outline-offset: 3px;
+}

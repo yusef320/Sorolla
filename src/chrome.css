@@ -1,0 +1,746 @@
+@property --nav-leading {
+  syntax: '<length>';
+  inherits: true;
+  initial-value: 78px;
+}
+:root {
+  --side-default: 256px;
+  --side-max: clamp(220px, 100vw - 720px, 360px);
+  --side-width: min(var(--side-max), var(--side-preferred, var(--side-default)));
+  --title-height: 47px;
+  --nav-leading: 78px;
+  --nav-button: 28px;
+  --chat-button: 62px;
+  --compact-nav: calc(var(--nav-leading) + var(--window-gap) + var(--nav-button) + 6px);
+  --window-gap: 14px;
+  --side-inset: 10px;
+  --side-actions-inset: 2px;
+  --nav: #fafafa;
+  --nav-rule: var(--ui-border);
+  --dim: #77787e;
+  --chrome: #fdfdfd;
+  --ink: #27282c;
+  --side-radius: 20px;
+}
+:root[data-native-fullscreen] {
+  --nav-leading: 12px;
+  --window-gap: 0px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  :root {
+    transition: --nav-leading 180ms cubic-bezier(0.2, 0.75, 0.25, 1);
+  }
+}
+/* Paint the neighboring surface behind each curved edge, including the
+   title bar. The panes stay unclipped for menus and the chat resize grip. */
+#root {
+  --behind-panels: linear-gradient(
+    var(--chrome) var(--title-height),
+    var(--panel-neighbor, var(--canvas-ground, var(--bg))) var(--title-height)
+  );
+  background: var(--behind-panels);
+}
+#root:has(.body > .coding-workspace) {
+  --panel-neighbor: var(--ui-panel);
+}
+#root:has(.body > .rail) {
+  --panel-neighbor: var(--rail, #f9f9fa);
+}
+/* Fill the curve behind the sidebar without extending the floating input. */
+:is(.body:has(> .sidebar), .sw-frame[data-side]) > .cp-chat::before {
+  content: '';
+  position: absolute;
+  inset: 0 100% 0 auto;
+  width: var(--side-radius);
+  background: inherit;
+  pointer-events: none;
+}
+:is(.body:not(.chat-only):has(> .sidebar), .sw-frame[data-side]) > .cp-chat > .cp-composer {
+  --composer-bleed: var(--side-radius);
+}
+:is(.body:not(.chat-only), .sw-frame) > .cp-chat > .cp-composer {
+  border-bottom-right-radius: calc(var(--side-radius) - 1px);
+  corner-shape: inherit;
+}
+.tabs {
+  position: relative;
+  height: var(--title-height);
+  padding: 0;
+  gap: 0;
+  border: none;
+  background: transparent;
+  color: #65666b;
+  /* The chat header occupies the gap between the two title bar groups. */
+  z-index: auto;
+  -webkit-app-region: initial;
+}
+.navigator,
+.design-tabs {
+  display: flex;
+  align-items: center;
+  height: 100%;
+  z-index: 10;
+  -webkit-app-region: drag;
+}
+.navigator {
+  padding: 0 0 0 var(--nav-leading);
+  width: calc(var(--compact-nav) + var(--chat-button) + 6px);
+  gap: 2px;
+  flex-shrink: 0;
+}
+.tabs:not(.has-side) .navigator {
+  padding-left: calc(var(--nav-leading) + var(--window-gap));
+}
+.tabs:not(.has-side, .has-chat) .navigator {
+  background: var(--chrome);
+  box-shadow: inset 0 -1px #e5e5e6;
+}
+.has-side .navigator {
+  width: var(--side-width);
+  padding-right: calc(var(--side-inset) + var(--side-actions-inset) + 1px);
+  gap: 0;
+}
+/* Allow space for the traffic lights. Keep Chat on the trailing edge
+   closest to the pane it reveals, including in native full screen. */
+.has-side .navigator::before {
+  content: '';
+  flex: 1 0 0;
+}
+.has-side .nav-gap {
+  flex: 0 0 5px;
+}
+:root[data-native-fullscreen] .has-side .navigator::before {
+  flex-grow: 0;
+}
+:root[data-native-fullscreen] .has-side .nav-gap {
+  flex-grow: 1;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .has-side .navigator::before,
+  .has-side .nav-gap {
+    transition: flex-grow 180ms cubic-bezier(0.2, 0.75, 0.25, 1);
+  }
+}
+.has-chat:not(.has-side) .navigator {
+  position: absolute;
+  left: 0;
+  width: var(--compact-nav);
+}
+.navigator button {
+  min-width: var(--nav-button);
+  height: var(--nav-button);
+  padding: 4px;
+  border-radius: var(--ui-radius-button);
+  color: var(--ui-secondary);
+}
+.navigator button[aria-expanded='true']:not(:hover) {
+  background: none;
+}
+.navigator button[aria-keyshortcuts] svg,
+:is(.body, .sw-frame) > .cp-chat > header .chat-collapse svg {
+  width: 19px;
+  height: 19px;
+  stroke-width: 1.8;
+}
+.navigator button:disabled {
+  opacity: 0.33;
+}
+.navigator .chat-reopen,
+:is(.body, .sw-frame) > .cp-chat > header .chat-collapse {
+  color: var(--ui-secondary, #50525a);
+  background: transparent;
+  border-radius: var(--ui-radius-button);
+}
+.navigator .chat-reopen {
+  container: chat-opener / inline-size;
+  flex: 0 1 var(--chat-button);
+  min-width: 34px;
+  padding: 0;
+  margin-left: 3px;
+  gap: 5px;
+  font-size: 12.5px;
+  letter-spacing: -0.01em;
+  font-weight: var(--ui-weight-medium);
+}
+.navigator .chat-reopen[aria-keyshortcuts] svg {
+  width: 16px;
+  height: 16px;
+}
+/* Keep the label when a narrow, windowed sidebar has to share this row
+   with traffic lights and history. Fullscreen reclaims the icon space. */
+@container chat-opener (width < 54px) {
+  .navigator .chat-reopen svg {
+    display: none;
+  }
+}
+:is(.body, .sw-frame) > .cp-chat > header .chat-collapse {
+  width: var(--nav-button);
+  height: var(--nav-button);
+  min-width: var(--nav-button);
+  padding: 0;
+  margin-right: 3px;
+}
+.navigator .chat-reopen:is(:hover, :focus-visible),
+:is(.body, .sw-frame) > .cp-chat > header .chat-collapse:is(:hover, :focus-visible) {
+  color: var(--ui-text, #23242a);
+  background: color-mix(in srgb, currentColor 12%, transparent);
+}
+.navigator .chat-reopen:active,
+:is(.body, .sw-frame) > .cp-chat > header .chat-collapse:active {
+  background: color-mix(in srgb, currentColor 17%, transparent);
+}
+:is(.body:not(.chat-only), .sw-frame) > .cp-chat,
+.body > .sidebar {
+  border-radius: 0 var(--side-radius) var(--side-radius) 0;
+  corner-shape: superellipse(1.3);
+}
+:is(.body, .sw-frame) > .cp-chat {
+  margin-top: calc(-1 * var(--title-height));
+  height: calc(100% + var(--title-height));
+}
+:is(.body, .sw-frame) > .cp-chat > header {
+  height: var(--title-height);
+  padding-block: 0;
+  -webkit-app-region: drag;
+}
+:is(.body > .cp-chat:first-child, .sw-frame:not([data-side]) > .cp-chat) > header {
+  margin-left: var(--compact-nav);
+  padding-left: 0;
+}
+:is(.body, .sw-frame) > .cp-chat > header > .menu > .popover {
+  left: calc(-1 * var(--nav-button) - 3px);
+}
+:is(.body > .cp-chat:first-child, .sw-frame:not([data-side]) > .cp-chat) > header > .menu > .popover {
+  left: calc(8px - var(--compact-nav) - var(--nav-button) - 3px);
+}
+@container (max-width: 350px) {
+  :is(.body > .cp-chat:first-child, .sw-frame:not([data-side]) > .cp-chat) > header {
+    padding-right: 6px;
+  }
+  :is(.body > .cp-chat:first-child, .sw-frame:not([data-side]) > .cp-chat) > header > .menu > button {
+    gap: 2px;
+    padding-inline: 4px 1px;
+  }
+  :is(.body > .cp-chat:first-child, .sw-frame:not([data-side]) > .cp-chat) > header > button {
+    min-width: 26px;
+    padding: 0;
+  }
+}
+.design-tabs {
+  flex: 1;
+  min-width: 0;
+  padding: 0 12px 0 6px;
+  gap: 3px;
+  background: var(--chrome);
+  box-shadow: inset 0 -1px #e5e5e6;
+  container: design-tabs / inline-size;
+}
+.has-chat .design-tabs {
+  margin-left: var(--chat-width, 350px);
+}
+.design-tabs > .menu > button {
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  gap: 2px;
+}
+.scrolltabs[data-left] {
+  --fade-left: 22px;
+}
+.scrolltabs[data-right] {
+  --fade-right: 22px;
+}
+.scrolltabs {
+  mask-image: linear-gradient(
+    to right,
+    transparent,
+    black var(--fade-left, 0px),
+    black calc(100% - var(--fade-right, 0px)),
+    transparent
+  );
+  min-width: 0;
+  padding: 3px;
+  gap: 5px;
+}
+@container design-tabs (max-width:380px) {
+  .design-tabs > button,
+  .design-tabs > .menu > button {
+    min-width: 24px;
+    padding-inline: 3px;
+  }
+  .design-tabs > i {
+    display: none;
+  }
+}
+.tab {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 0;
+  max-width: min(225px, 100%);
+  flex-shrink: 0;
+  padding: 0 4px;
+  box-shadow: none;
+  background: transparent;
+  height: var(--ui-control-size);
+  border-radius: var(--ui-radius-button);
+  font-size: 12.5px;
+}
+.tab button:first-child {
+  height: 100%;
+  min-width: 0;
+  flex: 1;
+  justify-content: start;
+  padding: 0 8px;
+  gap: 8px;
+}
+.tab svg {
+  flex: none;
+}
+@container design-tabs (max-width:320px) {
+  .tab button:first-child {
+    gap: 4px;
+    padding-inline: 3px;
+  }
+}
+.tab.chosen {
+  box-shadow: none;
+  background: var(--ui-tint);
+  border-radius: var(--ui-radius-button);
+  font-weight: var(--ui-weight-medium);
+  color: var(--ui-text);
+}
+.tab .close-tab {
+  padding: 0;
+  width: 20px;
+  height: 20px;
+  margin-right: 2px;
+  min-width: 20px;
+  color: var(--ui-muted);
+}
+/* Float over the name on hover, so tabs are only as wide as their names. */
+.tab:not(.chosen) .close-tab {
+  position: absolute;
+  right: 5px;
+  margin: 0;
+  background: inherit;
+  visibility: hidden;
+}
+.tab .close-tab svg {
+  width: 13px;
+  height: 13px;
+}
+.tab:is(:hover, :focus-within) .close-tab {
+  visibility: visible;
+}
+.tab:not(.chosen):is(:hover, :focus-within) {
+  background: #f0f2f3;
+}
+.tab:not(.chosen):is(:hover, :focus-within) > button:first-child:not(:last-child) > span {
+  mask-image: linear-gradient(to left, transparent 14px, black 30px);
+}
+.tab button:first-child:hover {
+  background: none;
+}
+
+.move-chat::backdrop {
+  background: #17181b2b;
+}
+.move-chat.modal {
+  width: 390px;
+  padding-bottom: 8px;
+}
+.move-chat.modal p {
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.move-chat.modal .results button {
+  height: auto;
+}
+.move-chat.modal .results {
+  max-height: 42vh;
+}
+.results {
+  max-height: 58vh;
+  overflow: auto;
+  padding: 12px 0;
+}
+.results button {
+  border-radius: var(--ui-radius);
+  width: 100%;
+  height: auto;
+  text-align: left;
+  justify-content: start;
+  gap: 14px;
+  padding: 9px 10px;
+}
+.results span {
+  max-width: 94%;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+.results small {
+  margin-top: 3px;
+}
+.toolbar {
+  padding: 5px;
+  border-radius: var(--ui-radius-bar);
+  gap: 3px;
+  bottom: 19px;
+  box-shadow: var(--ui-shadow);
+}
+.toolbar > button {
+  height: var(--ui-control-large);
+  width: var(--ui-control-large);
+  border-radius: var(--ui-radius-button);
+  color: #37393f;
+}
+.toolbar > button.active,
+.toolbar > button.active:hover {
+  background: var(--ui-primary);
+  color: var(--ui-primary-ink);
+}
+.toolbar .divider:before {
+  top: 9px;
+}
+.apply-brand {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 12px;
+}
+@media (max-width: 1110px) {
+  :root {
+    --side-default: 220px;
+  }
+  /* Keep the page rail and its controls accessible with both panels open. */
+  .body:has(.sidebar):has(.cp-chat) .rail {
+    width: 132px;
+  }
+  .body:has(.sidebar):has(.cp-chat) .thumb {
+    zoom: 0.71;
+  }
+  .body:has(.sidebar):has(.cp-chat) .rail-title {
+    padding-inline: 8px 4px;
+    gap: 2px;
+  }
+  .body:has(.sidebar):has(.cp-chat) .rail footer {
+    padding-inline: 3px;
+  }
+}
+@container (max-width:520px) {
+  .toolbar {
+    gap: 1px;
+  }
+  .toolbar > button {
+    width: 29px;
+  }
+}
+@container (max-width: 340px) {
+  .toolbar > button {
+    min-width: 24px;
+    width: 25px;
+    padding-inline: 3px;
+  }
+}
+@media (min-width: 1111px) {
+  .body:has(.sidebar):has(.rail):has(.cp-chat) .rail {
+    width: 162px;
+  }
+  .body:has(.sidebar):has(.rail):has(.cp-chat) .thumb {
+    zoom: 0.88;
+  }
+}
+
+/* Keep the field anchored as the list narrows. Every result shows
+   its title and location, with a tighter keyboard-driven selection. */
+dialog.modal.search-panel {
+  width: min(558px, calc(100vw - 48px));
+  margin: clamp(52px, 16vh, 180px) auto auto;
+  padding: 0;
+  overflow: hidden;
+  border-radius: var(--ui-radius-sheet);
+  color: var(--ink);
+  background: var(--ui-panel, white);
+  box-shadow: var(--ui-sheet, 0 24px 80px #11152224, 0 5px 16px #1115220a);
+}
+.search-panel::backdrop {
+  background: #17181b2b;
+}
+.search-field,
+.search-scopes {
+  display: flex;
+  align-items: center;
+  color: var(--dim);
+  padding-inline: 18px;
+  gap: 8px;
+}
+.search-field {
+  height: 60px;
+  border-bottom: 1px solid var(--line);
+}
+.search-field > svg.lucide {
+  width: 20px;
+  height: 20px;
+}
+.search-panel .search-field input[aria-label] {
+  flex: 1;
+  background: transparent;
+  color: var(--ink);
+  font-size: 17px;
+  letter-spacing: -0.015em;
+  padding: 8px 3px;
+  border: none;
+  box-shadow: none;
+}
+.search-field input::placeholder {
+  color: var(--dim);
+}
+.search-field .search-close {
+  height: var(--ui-control-small);
+  background: var(--ui-fill);
+  border: 0;
+  padding: 0 10px;
+  border-radius: var(--ui-radius-button);
+  font-size: 11px;
+}
+.search-scopes {
+  gap: 4px;
+  padding: 12px 17px 9px;
+  font-size: 12px;
+}
+.search-scopes button {
+  padding: 0 10px;
+  height: 26px;
+  color: var(--ui-secondary, #4a4b51);
+}
+.search-scopes button[aria-pressed='true'] {
+  background: var(--ui-control, #ededf0);
+  font-weight: var(--ui-weight-medium);
+  color: var(--ink);
+}
+.search-location {
+  position: relative;
+  margin-left: auto;
+  min-width: 0;
+  max-width: 168px;
+  display: flex;
+  align-items: center;
+  height: 26px;
+  padding: 0 10px;
+  gap: 5px;
+  border-radius: var(--ui-radius-button);
+  color: var(--ui-blue, #4473b7);
+  background: color-mix(in srgb, currentColor 9%, transparent);
+  font-weight: var(--ui-weight-medium);
+}
+.search-location span,
+.search-other {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.search-location select {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  opacity: 0;
+}
+.search-location:hover {
+  background: color-mix(in srgb, currentColor 15%, transparent);
+}
+.search-location:focus-within {
+  outline: 2px solid var(--blue);
+  outline-offset: 1px;
+}
+.search-scopes [role='status'] {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  clip-path: inset(50%);
+  overflow: hidden;
+}
+.search-other {
+  padding: 4px 20px 10px;
+  font-size: 12px;
+  color: var(--dim);
+}
+.search-results {
+  padding: 0 8px 8px;
+  max-height: min(46vh, 380px);
+  overflow: auto;
+  scrollbar-width: thin;
+}
+.search-results button {
+  width: 100%;
+  height: auto;
+  padding: 10px 12px;
+  border-radius: var(--ui-radius);
+  text-align: left;
+  gap: 12px;
+  color: var(--ui-secondary, #53565e);
+}
+.search-results button[aria-selected='true'] {
+  background: var(--ui-subtle, #f1f2f4);
+  color: var(--ink);
+}
+.search-results button[aria-selected='true'] > svg:first-child {
+  color: var(--ui-blue, #4473b7);
+}
+.search-results button > svg:last-child {
+  visibility: hidden;
+  color: var(--dim);
+}
+.search-results button[aria-selected='true'] > svg:last-child {
+  visibility: visible;
+}
+.search-results button span {
+  flex: 1;
+  min-width: 0;
+}
+.search-results :is(strong, small) {
+  display: block;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+.search-results strong,
+.search-empty strong {
+  font-size: 14px;
+  font-weight: var(--ui-weight-medium);
+  letter-spacing: -0.012em;
+  color: var(--ink);
+}
+.search-results small {
+  color: var(--dim);
+  font-size: 12px;
+}
+.search-results span small {
+  margin-top: 3px;
+}
+.search-results .search-snippet {
+  color: var(--ui-secondary, #53565e);
+}
+.search-results mark {
+  color: inherit;
+  background: color-mix(in srgb, var(--ui-blue, #4473b7) 18%, transparent);
+  border-radius: 3px;
+}
+.search-empty {
+  padding: 28px 20px 50px;
+  text-align: center;
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  color: var(--dim);
+}
+.search-empty > svg {
+  margin-bottom: 6px;
+}
+
+.tabs .design-tabs[hidden] {
+  display: none;
+}
+.body.chat-only > .cp-chat {
+  flex: 1;
+  max-width: none;
+  min-width: 0;
+  border-right: 0;
+}
+/* Expanded chats keep the controls, transcript and input on one axis. */
+.body.chat-only > .cp-chat {
+  --column: clamp(720px, 53vw, 824px);
+  --gutter: max(24px, (100% - var(--column)) / 2);
+}
+.body.chat-only > .cp-chat > header {
+  padding-inline: calc(var(--gutter) + 10px);
+  height: 56px;
+  gap: 6px;
+}
+.body.chat-only > .cp-chat:first-child > header {
+  /* Keep the native window drag region clear of the sidebar toggle. */
+  margin-left: var(--compact-nav);
+  padding-left: max(0px, var(--gutter) + 10px - var(--compact-nav));
+}
+.body.chat-only > .cp-chat > header > .menu > .popover {
+  left: 0;
+}
+.chat-only .cp-chat > header > .menu > button {
+  font-size: 15px;
+  font-weight: var(--ui-weight-strong);
+}
+.chat-only .cp-chat > header > button {
+  height: 30px;
+  padding: 0 8px;
+  margin: 0;
+}
+.chat-only .cp-chat > header > button:last-child {
+  background: var(--ui-hover);
+  border-radius: 9px;
+  padding-inline: 10px;
+}
+.chat-only .cp-chat > header > button:last-child:hover {
+  background: var(--ui-selection);
+}
+.chat-only .cp-feed {
+  padding: clamp(16px, 3vh, 36px) calc(var(--gutter) + 16px) 28px;
+  row-gap: 28px;
+}
+.chat-only .cp-feed article,
+.chat-only .cp-box textarea,
+.chat-only .cp-box textarea:focus {
+  font-size: calc(var(--message-size) + clamp(1px, 0.1vw, 2px));
+  line-height: 1.55;
+}
+.chat-only .cp-feed article > b {
+  font-size: 13.5px;
+  margin-bottom: 7px;
+}
+.chat-only .cp-feed .cp-user {
+  max-width: min(85%, 64ch);
+  padding: 12px 17px;
+  border-radius: 19px;
+}
+.chat-only .cp-chat > :is(.cp-composer, .cq-dock) {
+  width: min(100% - 48px, var(--column));
+  align-self: center;
+}
+.chat-only .cp-chat > .cp-composer {
+  margin: 4px auto clamp(16px, 2.8vh, 32px);
+  padding: 2px 12px 12px;
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-radius-sheet);
+  background: var(--ui-panel);
+  box-shadow:
+    0 2px 4px #15212b05,
+    0 6px 20px #15212b08;
+}
+.chat-only .cp-box textarea {
+  min-height: 1lh;
+}
+.chat-only .cp-box .cp-actions {
+  margin: 14px 0 0;
+}
+.chat-only .cp-chat > .cp-composer:focus-within {
+  border-color: color-mix(in srgb, var(--ui-focus) 48%, var(--ui-border));
+  box-shadow:
+    0 0 0 3px color-mix(in srgb, var(--ui-focus) 8%, transparent),
+    0 5px 18px #15212b0a;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .chat-only .cp-chat > .cp-composer {
+    transition:
+      border-color 160ms ease,
+      box-shadow 160ms ease;
+  }
+}
+.cp-feed article button.cp-open-artifact {
+  max-width: 100%;
+  margin-top: 8px;
+  padding-inline: 6px;
+  font-size: 12.5px;
+  font-weight: var(--ui-weight-medium);
+  color: var(--ui-blue);
+  border-radius: 7px;
+}

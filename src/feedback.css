@@ -1,0 +1,477 @@
+.comment-placement {
+  position: absolute;
+  bottom: calc(100% + 10px);
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  white-space: nowrap;
+  color: #fff;
+  background: #28292e;
+  border-radius: var(--ui-radius-group);
+  padding: 7px 9px 7px 15px;
+  font-size: 12.5px;
+  font-weight: var(--ui-weight-text);
+  box-shadow: 0 2px 6px #0001;
+  pointer-events: none;
+}
+.comment-placement kbd {
+  font: inherit;
+  font-size: 11px;
+  color: #f1f1f4;
+  background: #ffffff20;
+  padding: 2px 5px;
+  border-radius: var(--ui-radius-small);
+}
+body:has(.feedback-shade[open]) .comment-placement {
+  visibility: hidden;
+}
+/* One pin shape ties an element, its popover and its review row together. */
+button.pin,
+.feedback-anchor,
+.feedback-number {
+  display: inline-grid;
+  place-items: center;
+  font-variant-numeric: tabular-nums;
+  background: var(--ui-action);
+  color: #fff;
+  border-radius: 999px;
+  min-width: 19px;
+  height: 19px;
+  padding: 0 2px;
+  font-size: 10.5px;
+  line-height: 1;
+  font-weight: var(--ui-weight-strong);
+  letter-spacing: -0.1px;
+  flex-shrink: 0;
+}
+button.pin,
+.feedback-anchor {
+  position: absolute;
+  z-index: 3;
+  border: 1.5px solid white;
+  box-shadow: 0 1px 3px #11192f38;
+  transform: translate(-50%, -50%);
+}
+/* The transparent hit area stays larger than the badge on the artwork. */
+button.pin::after {
+  content: '';
+  position: absolute;
+  inset: -6px;
+  border-radius: inherit;
+}
+button.pin:not(:disabled):hover,
+.feedback-anchor {
+  background: var(--ui-action-hover);
+  box-shadow:
+    0 1px 3px #11192f38,
+    0 0 0 2px #4976ef24;
+}
+.feedback-anchor[hidden] {
+  display: none;
+}
+.feedback-shade {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  margin: 0;
+  max-width: none;
+  max-height: none;
+  background: transparent;
+  border: 0;
+  color: #222328;
+  overflow: hidden;
+  -webkit-app-region: no-drag;
+}
+.feedback-shade::backdrop {
+  background: transparent;
+}
+.feedback-shade .feedback {
+  position: fixed;
+  display: flex;
+  flex-direction: column;
+  width: min(372px, calc(100vw - 24px));
+  max-height: calc(100vh - 116px);
+  border-radius: var(--ui-radius-panel);
+  box-shadow: var(--ui-shadow);
+  background: var(--ui-panel);
+  overflow: hidden;
+}
+.feedback header,
+.feedback footer {
+  flex: none;
+  gap: 7px;
+  padding: 10px 10px 3px 16px;
+}
+.feedback header b {
+  font-size: 14.5px;
+  font-weight: var(--ui-weight-strong);
+  letter-spacing: -0.2px;
+}
+.feedback-count,
+.feedback header small,
+.review-head small {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex: none;
+  color: #6a6c73;
+  font-size: 12px;
+}
+.feedback small svg.lucide {
+  height: 11px;
+  width: 11px;
+  margin-left: -3px;
+  color: #989aa2;
+}
+.feedback header button {
+  color: var(--ui-muted);
+  min-width: var(--ui-control-small);
+  height: var(--ui-control-small);
+  padding: 0;
+}
+.feedback header button + button {
+  margin-left: -4px;
+}
+.feedback .review-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  color: #696c73;
+  padding: 0 9px 5px 16px;
+  font-size: 12px;
+}
+.review-summary button {
+  height: var(--ui-control-small);
+  color: var(--ui-blue);
+  font-weight: var(--ui-weight-medium);
+  padding: 0 10px;
+}
+.feedback .review-list {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  min-height: 0;
+  padding: 0 7px;
+  scrollbar-width: thin;
+}
+.review-list article {
+  padding: 10px;
+  border-radius: var(--ui-radius);
+  margin-bottom: 4px;
+}
+.review-list article:hover {
+  background: #f7f7f8;
+}
+.review-list article.chosen {
+  background: #f0f5ff;
+}
+.review-list label {
+  cursor: pointer;
+  display: block;
+}
+.review-head {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.review-head .review-open {
+  min-width: 0;
+  flex: 1;
+  justify-content: flex-start;
+  padding: 0;
+  gap: 8px;
+  color: #26272c;
+  cursor: pointer;
+}
+.review-head .review-open:not(:disabled):hover {
+  color: #2355ba;
+  background: transparent;
+}
+.review-head .review-open:hover strong {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.review-head strong,
+.feedback.note header b {
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-weight: var(--ui-weight-medium);
+  font-size: 13px;
+}
+.review-head input[type='checkbox'] {
+  margin: 0 0 0 auto;
+  height: 15px;
+  width: 15px;
+  accent-color: #285cd5;
+  cursor: pointer;
+  flex: none;
+}
+.review-head input[type='checkbox']:focus:not(:focus-visible) {
+  box-shadow: none;
+}
+.review-text {
+  display: block;
+  line-height: 1.43;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 13.5px;
+  margin: 5px 14px 5px 28px;
+}
+.review-list .row {
+  margin-left: 22px;
+  gap: 4px;
+}
+.review-list .row button {
+  color: var(--ui-secondary);
+  height: var(--ui-control-small);
+  padding: 0 9px;
+  gap: 4px;
+  font-size: 12px;
+}
+.review-list .row button svg.lucide,
+.feedback footer svg.lucide {
+  width: 14px;
+  height: 14px;
+}
+.feedback footer {
+  padding: 10px 12px 11px 9px;
+  border-top: 1px solid #ecedef;
+  gap: 5px;
+}
+/* The model for one comment sits opposite its actions, as quiet as a label. */
+.comment-model {
+  min-width: 0;
+  margin-right: auto;
+}
+.comment-model .fp-design .fp-trigger {
+  gap: 2px;
+}
+.comment-model .fp-design .fp-trigger button {
+  height: var(--ui-control-size);
+  padding-inline: 7px;
+  gap: 6px;
+  font-size: 12.5px;
+  color: var(--ui-secondary);
+}
+.feedback .cp-mark {
+  width: 16px;
+  height: 16px;
+  object-fit: contain;
+  flex: none;
+}
+.feedback .cp-mark[data-name='Codex'] {
+  transform: scale(1.15);
+}
+.feedback footer > button {
+  padding: 0 12px;
+  color: var(--ui-secondary);
+  border-radius: var(--ui-radius-button);
+  font-size: 12.5px;
+  font-weight: var(--ui-weight-medium);
+  height: var(--ui-control-size);
+  gap: 6px;
+}
+.feedback footer .primary {
+  color: var(--ui-primary-ink);
+  padding: 0 11px;
+  background: var(--ui-primary);
+}
+.feedback footer .primary:disabled {
+  color: var(--ui-muted);
+  background: var(--ui-fill);
+  opacity: 1;
+}
+.feedback.note {
+  width: min(372px, calc(100vw - 24px));
+}
+.feedback.note header {
+  padding: 9px 9px 3px 14px;
+  gap: 8px;
+}
+.feedback.note textarea {
+  border-radius: 0;
+  border: none;
+  padding: 6px 15px;
+  resize: none;
+  field-sizing: content;
+  font-size: 14px;
+  min-height: 77px;
+  max-height: min(32vh, 220px);
+  box-shadow: none;
+}
+.feedback.note textarea:focus {
+  box-shadow: none;
+}
+.feedback.note textarea::placeholder {
+  color: #777a82;
+}
+.feedback.note footer {
+  border-top: none;
+  padding: 7px 10px 10px 8px;
+}
+.no-comments {
+  text-align: center;
+  color: #686a72;
+  padding: 20px 52px 30px;
+  line-height: 1.45;
+}
+.no-comments svg.lucide {
+  width: 20px;
+  height: 20px;
+}
+.no-comments p {
+  margin: 8px 0 14px;
+}
+.no-comments button {
+  margin: auto;
+  background: var(--ui-fill);
+  color: var(--ui-text);
+  padding: 0 14px;
+  font-weight: var(--ui-weight-medium);
+}
+
+.feedback-shade .feedback {
+  color: var(--ui-text);
+  border: 1px solid color-mix(in srgb, var(--ui-text) 10%, transparent);
+}
+.feedback.note header {
+  padding: 10px 10px 8px 15px;
+}
+.feedback.note textarea {
+  min-height: 64px;
+  padding: 6px 15px 10px;
+  line-height: 1.5;
+}
+.feedback.note footer {
+  padding: 7px 9px;
+}
+.feedback.note :is(.pin-thread, .reply-status) ~ textarea {
+  min-height: 46px;
+  padding-top: 12px;
+}
+.feedback .pin-thread {
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  max-height: min(45vh, 340px);
+  padding: 4px 15px 0;
+  font-size: 13px;
+  line-height: 1.48;
+  border-bottom: 1px solid color-mix(in srgb, var(--ui-text) 10%, transparent);
+  scrollbar-width: thin;
+}
+.pin-question,
+.pin-answer > div {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+.pin-question {
+  width: fit-content;
+  max-width: 90%;
+  margin: 2px 0 14px auto;
+  border-radius: 13px 13px 4px 13px;
+  padding: 7px 11px;
+  background: var(--ui-fill);
+}
+.pin-answer {
+  margin-bottom: 15px;
+}
+.pin-answer strong,
+.review-list .reply-preview strong {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--ui-secondary);
+  font-size: 12px;
+  font-weight: var(--ui-weight-medium);
+  margin-bottom: 4px;
+}
+.feedback .reply-status {
+  color: var(--ui-blue);
+  margin: 4px 15px 4px 28px;
+  font-size: 12px;
+}
+.feedback.note .reply-status {
+  margin-left: 15px;
+}
+.review-list .reply-preview {
+  width: calc(100% - 28px);
+  height: auto;
+  display: flex;
+  align-items: flex-start;
+  justify-content: flex-start;
+  gap: 7px;
+  margin: 8px 0 4px 28px;
+  text-align: left;
+  padding: 9px;
+  border-radius: 10px;
+  background: var(--ui-fill);
+  white-space: normal;
+  font-size: 12.5px;
+  font-weight: var(--ui-weight-text);
+  line-height: 1.4;
+}
+.review-list .reply-preview span span,
+.pin-preview span {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+.pin-preview span::before {
+  content: attr(data-preview);
+}
+button.pin[data-answered] {
+  background: #167663;
+}
+button.pin[data-answered]::before {
+  content: '✓';
+  position: absolute;
+  right: -6px;
+  bottom: -5px;
+  width: 12px;
+  height: 12px;
+  line-height: 12px;
+  border-radius: 50%;
+  color: #167663;
+  background: white;
+  box-shadow: 0 1px 3px #11192f38;
+}
+button.pin .pin-preview {
+  display: none;
+  position: absolute;
+  bottom: calc(100% + 8px);
+  left: 50%;
+  transform: translateX(-50%);
+  width: 212px;
+  background: var(--ui-panel);
+  color: var(--ui-text);
+  border-radius: 10px;
+  padding: 10px 12px;
+  text-align: left;
+  font-size: 12px;
+  font-weight: var(--ui-weight-text);
+  letter-spacing: normal;
+  white-space: normal;
+  line-height: 1.45;
+  box-shadow: var(--ui-shadow);
+  pointer-events: none;
+}
+button.pin:is(:hover, :focus-visible) {
+  z-index: 5;
+}
+button.pin:is(:hover, :focus-visible) .pin-preview {
+  display: block;
+}
+.pin-preview strong {
+  display: block;
+  color: var(--ui-secondary);
+  margin-bottom: 3px;
+}

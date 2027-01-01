@@ -1,0 +1,55 @@
+/* Keep the cliffs and sail in view and the wordmark above the waterline. */
+.studio-boot {
+  position: fixed;
+  inset: 0;
+  z-index: 10000;
+  isolation: isolate;
+  overflow: hidden;
+  display: grid;
+  place-items: center;
+  color: light-dark(#1c2935, #fff5e0);
+  background: light-dark(#f4e8d5, #12293e) var(--painting) 66% 56% / cover no-repeat;
+  user-select: none;
+}
+html:not([data-theme]) .studio-boot {
+  color-scheme: light dark;
+}
+.studio-boot::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background:
+    radial-gradient(ellipse 60% 48%, light-dark(#fff8e980, #10293f8c), transparent),
+    linear-gradient(
+      light-dark(transparent, #061f3bc9),
+      light-dark(transparent, #103d636b) 68%,
+      light-dark(transparent, #0d263cbf)
+    );
+}
+.studio-boot::after {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto;
+  height: 48px;
+  -webkit-app-region: drag;
+}
+.studio-boot span {
+  position: relative;
+  font: var(--type-wordmark);
+  font-size: clamp(32px, min(4vw, 6vh), 64px);
+  letter-spacing: var(--tracking-wordmark);
+  padding-inline-start: 1.13em;
+  text-box: trim-both cap alphabetic;
+  font-optical-sizing: auto;
+  -webkit-font-smoothing: antialiased;
+}
+.studio-boot span::before {
+  content: '';
+  position: absolute;
+  inset-inline-start: 0;
+  bottom: -0.02em;
+  width: 0.96em;
+  height: 0.96em;
+  background: url('../design/brand/sailboat-160.png') center / contain no-repeat;
+}

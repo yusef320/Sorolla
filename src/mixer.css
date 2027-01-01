@@ -1,0 +1,366 @@
+.mq-video-stage .mq-picture .mq-pick-point,
+.mq-video-stage .mq-point {
+  z-index: 6;
+}
+.video-mixer {
+  font-size: 12px;
+  margin-block: 3px;
+  font-variant-numeric: tabular-nums;
+}
+.mix-row,
+.mix-times {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 30px;
+}
+.mix-row strong {
+  font-weight: var(--ui-weight-medium);
+  margin-right: 4px;
+  white-space: nowrap;
+}
+.mix-row > button,
+.mix-row .menu > button {
+  height: var(--ui-control-small);
+  min-width: var(--ui-control-small);
+  padding: 0 6px;
+}
+.mix-row .menu > button,
+.mix-row button[aria-pressed='true'] {
+  background: color-mix(in srgb, var(--accent) 9%, transparent);
+  color: var(--accent);
+}
+.mix-row .popover {
+  min-width: min(235px, 75cqw);
+  max-height: min(250px, 44cqh);
+}
+.mix-row button span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.mix-row output {
+  width: 34px;
+  text-align: right;
+  color: var(--quiet);
+  font-size: 11px;
+}
+.mq-video-stage .mix-row input[type='range'] {
+  width: clamp(54px, 14cqw, 148px);
+  height: 20px;
+  padding: 0;
+  margin: 0;
+  background: transparent;
+  box-shadow: none;
+  border: none;
+  cursor: pointer;
+  accent-color: var(--accent);
+}
+.mix-list {
+  max-height: 176px;
+  overflow: auto;
+  scrollbar-width: thin;
+}
+.mix-layer {
+  padding-bottom: 4px;
+  border-top: 1px solid var(--edge);
+}
+.mix-row .mix-name {
+  flex: 1;
+  min-width: 0;
+  justify-content: flex-start;
+  font-weight: var(--ui-weight-medium);
+  padding-left: 0;
+}
+.mix-lane {
+  position: relative;
+  height: 24px;
+  background: var(--tint);
+  border-radius: var(--ui-radius-small);
+  overflow: hidden;
+}
+.mix-lane::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: var(--mix-time);
+  width: 1px;
+  background: #eb634a;
+  pointer-events: none;
+}
+.mix-lane button.mix-region {
+  position: absolute;
+  top: 0;
+  min-width: 3px;
+  height: 100%;
+  border-radius: var(--ui-radius-small);
+  cursor: grab;
+  touch-action: none;
+  padding: 0;
+  color: #1e856a;
+  background: color-mix(in srgb, currentColor 15%, var(--ui-panel));
+}
+.mix-layer[data-active='true'] .mix-region {
+  box-shadow: inset 0 0 0 1px currentColor;
+}
+.mix-lane button.mix-region:active {
+  cursor: grabbing;
+}
+.mix-lane button.mix-region:focus-visible {
+  outline-offset: -2px;
+}
+html[data-theme='dark'] .mix-lane button.mix-region {
+  color: #72d3bb;
+}
+.mix-layer[data-muted='true'] .mix-region {
+  opacity: 0.5;
+}
+.mix-region svg {
+  width: 100%;
+  height: 90%;
+  fill: currentColor;
+  stroke: none;
+  pointer-events: none;
+}
+.mix-times {
+  margin-top: 5px;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.mq-video-stage .mix-times label {
+  gap: 5px;
+  font-weight: var(--ui-weight-text);
+  color: var(--quiet);
+}
+.mq-video-stage .mix-times input {
+  width: 74px;
+  padding: 3px 5px;
+  font-size: 12px;
+  border-radius: var(--ui-radius-small);
+}
+.mix-times span {
+  color: var(--quiet);
+  font-size: 11px;
+}
+@container video-stage (max-width:620px) {
+  .mq-video-stage .mq-heading > button:not(.mix-export) span {
+    display: none;
+  }
+  .mix-times {
+    gap: 5px;
+  }
+  .mix-times span {
+    display: none;
+  }
+}
+@container video-stage (max-width:445px) {
+  .mix-row {
+    gap: 2px;
+  }
+  .mix-row output {
+    display: none;
+  }
+  .mix-row strong {
+    margin-right: 0;
+    font-size: 11px;
+  }
+  .mix-row > svg {
+    display: none;
+  }
+  .mq-video-stage .mix-times input {
+    width: 61px;
+  }
+}
+
+.mq-edit-strip {
+  display: grid;
+  align-items: center;
+  grid-template-columns: max-content max-content minmax(0, 1fr);
+  column-gap: 5px;
+  margin-top: 9px;
+}
+.mq-edit-strip .video-mixer {
+  display: contents;
+}
+.mq-edit-strip .video-mixer > .mix-row {
+  grid-area: 1/1;
+  gap: 3px;
+}
+
+.mq-edit-strip .video-mixer > .mix-row > :is(strong, output) {
+  display: none;
+}
+.mq-edit-strip .video-mixer > .mix-row > input[type='range'] {
+  width: clamp(50px, 10cqw, 102px);
+  appearance: none;
+  height: 26px;
+  background: linear-gradient(to right, var(--ui-secondary) var(--level), var(--edge) var(--level)) center /
+    100% 3px no-repeat;
+  border-radius: 0;
+}
+.mq-edit-strip .mix-row > button[aria-pressed='true'] + input[type='range'] {
+  opacity: 0.5;
+}
+.mq-edit-strip .video-mixer > .mix-row > input[type='range']::-webkit-slider-thumb {
+  appearance: none;
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  border: 1px solid #12263824;
+  background: white;
+  box-shadow: 0 1px 3px #00102b40;
+}
+.mq-edit-strip .mix-row > .menu {
+  margin-left: 12px;
+  padding-left: 10px;
+}
+.mq-edit-strip .mix-row > .menu::before {
+  content: '';
+  position: absolute;
+  inset: 8px auto 8px 0;
+  width: 1px;
+  background: var(--edge);
+}
+.mq-edit-strip .mix-row .popover {
+  left: 0;
+  right: auto;
+  max-width: min(240px, 58cqw);
+  min-width: min(218px, 55cqw);
+}
+.mq-edit-strip .vc-controls:not(:has(textarea)) {
+  grid-area: 1/2;
+  margin: 0;
+  container-type: normal;
+}
+.mq-edit-strip .vc-controls:not(:has(textarea)) .vc-line {
+  flex-wrap: nowrap;
+  gap: 5px;
+}
+
+.mq-edit-strip .vc-controls .vc-line .vc-add,
+.mq-edit-strip .mix-row .menu > button {
+  background: transparent;
+  color: var(--ui-secondary);
+  height: var(--ui-control-size);
+  font-size: 12.5px;
+  padding: 0 10px;
+  gap: 6px;
+  font-weight: var(--ui-weight-medium);
+  border-radius: var(--ui-radius-button);
+}
+.mq-edit-strip .vc-controls .vc-line .vc-add:hover,
+.mq-edit-strip .mix-row .menu > button:is(:hover, [aria-expanded='true']) {
+  background: var(--ui-hover);
+}
+.mq-edit-strip .vc-controls .vc-line .vc-add svg {
+  width: 16px;
+  height: 16px;
+  color: inherit;
+}
+.mq-edit-strip .vc-layer-menu > svg {
+  display: none;
+}
+.mq-edit-strip .vc-controls:not(:has(textarea)) select {
+  border-color: transparent;
+  background-color: transparent;
+  box-shadow: none;
+  color: var(--ui-muted);
+  font-size: 12px;
+  width: 103px;
+}
+.mq-edit-strip .vc-controls:not(:has(textarea)) select:hover {
+  background-color: var(--ui-hover);
+}
+.mq-edit-strip .vc-controls:has(textarea) {
+  grid-area: 2/1/3/-1;
+}
+.mq-edit-strip .mix-list,
+.mq-edit-strip .video-mixer > p {
+  grid-column: 1/-1;
+  margin-top: 7px;
+}
+.mq-edit-strip .mix-list {
+  grid-row: 3;
+}
+.mq-edit-strip .mix-layer[data-active='false'] .mix-row {
+  display: none;
+}
+.mq-edit-strip .mix-layer[data-active='false'] {
+  border: none;
+}
+.mix-region span {
+  position: absolute;
+  left: 3px;
+  padding: 1px 5px;
+  font-size: 11px;
+  font-weight: var(--ui-weight-medium);
+  pointer-events: none;
+  color: var(--ui-text);
+  border-radius: var(--ui-radius-small);
+  background: color-mix(in srgb, var(--ui-panel) 86%, transparent);
+  max-width: min(55%, 170px);
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+
+@container video-stage (max-width:675px) {
+  .mq-edit-strip .vc-controls:not(:has(textarea)) .vc-layer-menu {
+    position: relative;
+    display: grid;
+    place-items: center;
+    width: var(--ui-control-size);
+    height: var(--ui-control-size);
+    color: var(--ui-secondary);
+    border-radius: var(--ui-radius-button);
+  }
+  .mq-edit-strip .vc-layer-menu:hover {
+    background: var(--ui-hover);
+  }
+  .mq-edit-strip .vc-layer-menu:focus-within {
+    outline: 2px solid var(--ui-focus);
+  }
+  .mq-edit-strip .vc-controls:not(:has(textarea)) .vc-layer-menu svg {
+    display: block;
+  }
+  .mq-edit-strip .vc-controls:not(:has(textarea)) select {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    opacity: 0;
+    cursor: pointer;
+  }
+}
+@container video-stage (max-width: 545px) {
+  .mq-edit-strip .mix-row > .menu {
+    margin-left: 7px;
+    padding-left: 6px;
+  }
+  .mq-edit-strip .mix-row .menu > button span,
+  .mq-edit-strip .mix-row .menu > button .lucide-chevron-down,
+  .mq-edit-strip .vc-controls .vc-line .vc-add span {
+    display: none;
+  }
+  .mq-edit-strip .vc-controls .vc-line .vc-add,
+  .mq-edit-strip .mix-row .menu > button {
+    padding-inline: 6px;
+  }
+}
+@container video-stage (max-width:405px) {
+  .mq-edit-strip .mix-row .popover {
+    right: auto;
+    left: -42px;
+  }
+}
+@container video-stage (max-width:330px) {
+  .mq-edit-strip .video-mixer > .mix-row > input[type='range'] {
+    width: 40px;
+  }
+  .mq-edit-strip .mix-row > .menu {
+    margin-left: 0;
+    padding-left: 0;
+  }
+  .mq-edit-strip .mix-row > .menu::before {
+    display: none;
+  }
+}

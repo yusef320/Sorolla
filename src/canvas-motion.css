@@ -1,0 +1,262 @@
+.rail .thumb {
+  cursor: grab;
+  position: relative;
+  user-select: none;
+  touch-action: none;
+  scroll-margin-block: 10px;
+}
+.rail .thumb span {
+  font-variant-numeric: tabular-nums;
+}
+.rail .thumb.current span {
+  font-weight: var(--ui-weight-strong);
+}
+.rail .thumb:not(.current):hover > div {
+  outline: 1px solid color-mix(in srgb, var(--blue) 48%, transparent);
+  outline-offset: 2px;
+}
+.rail .thumbs.ordering {
+  overflow-anchor: none;
+  cursor: grabbing;
+  overflow-x: clip;
+}
+.rail .thumbs .thumb.lifted {
+  z-index: 1;
+  cursor: grabbing;
+}
+.rail .thumbs .thumb.lifted > div {
+  box-shadow: 0 7px 18px #13171c38;
+  outline: 2px solid var(--blue);
+  outline-offset: 2px;
+}
+.canvas .moving .frame-title {
+  color: var(--blue);
+  cursor: grabbing;
+}
+.canvas .moving .paper {
+  box-shadow:
+    0 14px 36px #13171c22,
+    0 0 0 1px #1111;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .rail .thumbs.ordering .thumb:not(.lifted) {
+    transition: translate 130ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+  .rail .thumb > div,
+  .canvas .paper {
+    transition: box-shadow 125ms ease;
+  }
+  .body:has(.rail) .canvas .frame-title > span {
+    animation: title-arrive 120ms ease-out;
+  }
+  @keyframes title-arrive {
+    from {
+      opacity: 0.5;
+      translate: 0 2px;
+    }
+  }
+}
+
+/* The transport follows the palette width even in compact split views. */
+main:has(> .canvas) {
+  --studio-inset: clamp(14px, 2.2vh, 20px);
+  --transport-height: 40px;
+  --transport-gap: 10px;
+  --floating-surface: var(--ui-elevated, #fff);
+  --floating-shadow: var(--ui-shadow, 0 0 0 1px #1e273313, 0 1px 5px #17191e0b, 0 7px 22px #17191e11);
+}
+.canvas .frame-title {
+  gap: 1px;
+}
+.canvas .frame-title span {
+  min-width: 0;
+  padding-right: 4px;
+}
+.canvas .frame-title button {
+  border-radius: var(--ui-radius-button);
+}
+.canvas .motion {
+  bottom: calc(var(--studio-inset) + var(--palette-height, 44px) + var(--transport-gap));
+  width: min(var(--palette-width, 450px), calc(100% - 16px));
+  height: var(--transport-height);
+  min-width: 0;
+  gap: 4px;
+  padding: 5px 14px 5px 5px;
+  color: var(--ui-secondary);
+  background: var(--floating-surface);
+  border-radius: var(--ui-radius-bar);
+  box-shadow: var(--floating-shadow);
+}
+.canvas .motion button {
+  width: var(--ui-control-size);
+  height: var(--ui-control-size);
+  min-width: 0;
+  padding: 0;
+  border-radius: var(--ui-radius-button);
+}
+.canvas .motion .motion-play {
+  color: var(--ui-text);
+  background: var(--ui-fill);
+  border-radius: var(--ui-radius-button);
+}
+.canvas .motion .motion-play:hover {
+  background: var(--ui-hover);
+}
+.canvas .motion .motion-play svg {
+  width: 14px;
+  height: 14px;
+  stroke-width: 1.9;
+}
+.motion-play .lucide-play {
+  margin-left: 2px;
+}
+.canvas .motion input[type='range'] {
+  appearance: none;
+  min-width: 0;
+  flex: 1;
+  width: 0;
+  cursor: pointer;
+  background: transparent;
+  margin: 0 10px 0 5px;
+  height: 28px;
+  border-radius: var(--ui-radius-small);
+}
+.canvas .motion input[type='range']::-webkit-slider-runnable-track {
+  height: 4px;
+  border-radius: 2px;
+  background: linear-gradient(to right, var(--blue) var(--progress), var(--ui-border) var(--progress));
+}
+.canvas .motion input[type='range']::-webkit-slider-thumb {
+  appearance: none;
+  width: 12px;
+  height: 12px;
+  margin-top: -4px;
+  border-radius: 50%;
+  border: 2px solid var(--floating-surface);
+  background: var(--blue);
+  box-shadow:
+    0 0 0 1px #080c1820,
+    0 1px 3px #080c1825;
+}
+.canvas .motion input[type='range']:is(:focus-visible, :active)::-webkit-slider-thumb {
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--blue) 25%, transparent);
+}
+.canvas .motion input[type='range']:focus-visible,
+.motion-length:focus-within {
+  outline: 2px solid var(--blue);
+  outline-offset: 1px;
+}
+.motion-elapsed {
+  min-width: 4.7ch;
+  text-align: right;
+  font-weight: var(--ui-weight-medium);
+  color: var(--ui-text);
+}
+.canvas .motion > span {
+  min-width: 0;
+  color: var(--ui-muted);
+  margin-inline: 2px;
+}
+.canvas .motion-length {
+  height: 26px;
+  width: 52px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  background: var(--ui-subtle);
+  border-radius: var(--ui-radius-button);
+  color: var(--ui-muted);
+}
+.canvas .motion .motion-length input[type='number'] {
+  field-sizing: content;
+  width: auto;
+  max-width: 5ch;
+  min-width: 1ch;
+  padding: 3px 0;
+  border: 0;
+  border-radius: 0;
+  text-align: right;
+  font-weight: var(--ui-weight-medium);
+  color: var(--ui-text);
+  background: none;
+  box-shadow: none;
+}
+@container (max-width:355px) {
+  .canvas .motion {
+    gap: 2px;
+    font-size: 11.5px;
+  }
+  .canvas .motion input[type='range'] {
+    margin-inline: 4px 7px;
+  }
+}
+
+.artwork {
+  width: 100%;
+  height: 100%;
+  container-type: size;
+  position: relative;
+  pointer-events: none;
+  overflow: clip;
+  background: var(--ui-subtle);
+  background-image: radial-gradient(var(--ui-grid) 0.65px, transparent 0.8px);
+  background-size: 10px 10px;
+}
+.artwork > div {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform-origin: center;
+  background: white;
+  box-shadow:
+    0 0 0 2px #17222b12,
+    0 12px 36px #17222b16;
+}
+.rail .rail-title {
+  color: var(--ui-text);
+  padding-block: 4px 10px;
+}
+.rail .rail-title > span {
+  font-size: 11px;
+  line-height: 18px;
+  padding-inline: 6px;
+  background: var(--ui-fill);
+  border-radius: var(--ui-round);
+  color: var(--ui-muted);
+  font-variant-numeric: tabular-nums;
+}
+.rail .thumbs .thumb {
+  align-items: flex-start;
+  gap: 7px;
+  padding: 6px 0;
+  margin: 0 5px 8px;
+  border-radius: var(--ui-radius);
+}
+.rail .thumbs .thumb > span {
+  color: var(--ui-muted);
+  width: 21px;
+  font-size: 11.5px;
+  line-height: 18px;
+  text-align: center;
+  margin-left: 1px;
+}
+.rail .thumbs .thumb > div {
+  background: var(--ui-panel);
+  border-radius: var(--ui-radius-small);
+  box-shadow:
+    0 0 0 1px var(--ui-border),
+    0 2px 4px #17222b0c;
+}
+.rail .thumbs .thumb.current > span {
+  color: var(--ui-blue);
+  background: var(--ui-selection);
+  border-radius: var(--ui-radius-small);
+}
+.rail .thumbs .thumb.current > div {
+  outline-color: var(--ui-focus);
+}
+.rail footer {
+  border-color: var(--ui-border);
+  color: var(--ui-secondary);
+}

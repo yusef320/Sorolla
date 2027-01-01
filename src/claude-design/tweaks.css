@@ -1,0 +1,31 @@
+.dc-tweaks {
+  display: grid;
+  gap: 8px;
+}
+.dc-tweak small {
+  display: block;
+  margin: 4px 0 6px;
+  color: var(--ui-secondary, #65676e);
+}
+.dc-tweak label {
+  display: grid;
+  grid-template-columns: 1fr 104px;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+}
+.dc-tweak span {
+  overflow-wrap: anywhere;
+}
+.dc-tweak :is(input, select) {
+  width: 100%;
+  min-width: 0;
+}
+.dc-tweak input[type='checkbox'] {
+  width: 16px;
+  justify-self: end;
+}
+.dc-tweak input[type='color'] {
+  height: 26px;
+  padding: 2px;
+}

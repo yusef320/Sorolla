@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' blob:; worker-src blob:; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; media-src data: blob:; base-uri 'none'; form-action 'none'"
+    />
+    <meta http-equiv="x-dns-prefetch-control" content="off" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Design</title>
+  </head>
+  <body>
+    <script>
+      // The only document that ever runs design code. It has an opaque origin,
+      // no network and no access to the app. See src/claude-design/host.ts.
+      ;(() => {
+        const host = parent
+        const code = {}
+        let workerUrl = ''
+        let playing = false
+        for (const name of [
+          'RTCPeerConnection',
+          'webkitRTCPeerConnection',
+          'RTCDataChannel',
+          'WebTransport',
+        ])
+          delete window[name]
+        const send = (message) => host.postMessage(message, '*')
+        function evaluate({ id, input, limit }) {
+          if (!workerUrl) {
+            workerUrl = URL.createObjectURL(
+              new Blob(['const __rt=(' + code.text + ')();self.onmessage=(e)=>__rt.worker(e.data)'], {
+                type: 'text/javascript',
+              }),
+            )
+          }
+          const worker = new Worker(workerUrl)
+          const finish = (result) => {
+            clearTimeout(timer)
+            worker.terminate()
+            send({ type: 'result', id, ...result })
+          }
+          const timer = setTimeout(() => finish({ error: 'timeout' }), limit)
+          worker.onmessage = (e) => finish(e.data && typeof e.data === 'object' ? e.data : {})
+          worker.onerror = (e) => {
+            e.preventDefault()
+            finish({ error: e.message || 'The script could not start.' })
+          }
+          worker.postMessage(input)
+        }
+        addEventListener('message', (e) => {
+          if (e.source !== host || !e.data) return
+          const { type } = e.data
+          if (type === 'code') {
+            if (code.text !== e.data.text) {
+              code.text = e.data.text
+              if (workerUrl) {
+                URL.revokeObjectURL(workerUrl)
+                workerUrl = ''
+              }
+            }
+          } else if (type === 'evaluate' && !playing) evaluate(e.data)
+          else if (type === 'ping') send({ type: 'pong' })
+          else if (type === 'play' && !playing) {
+            playing = true
+            ;(0, eval)('(' + code.text + ')')().play(e.data.input, send)
+          }
+        })
+        send({ type: 'ready' })
+      })()
+    </script>
+  </body>
+</html>

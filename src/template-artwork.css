@@ -1,0 +1,63 @@
+.sl-library .sl-templates .sl-open {
+  aspect-ratio: 520 / 280;
+}
+.sl-print {
+  position: relative;
+  height: 100%;
+  isolation: isolate;
+  overflow: hidden;
+  container-type: inline-size;
+}
+.sl-print[data-wide] {
+  height: auto;
+  aspect-ratio: 960 / 280;
+}
+.sl-body .sl-print > svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: -1;
+}
+.sl-print > :is(span, h2) {
+  position: absolute;
+  top: 42%;
+  left: 7%;
+  transform: translateY(-50%);
+  font: 500 15cqw/1 var(--ui-font);
+  letter-spacing: -0.052em;
+}
+.sl-print[data-scene='Riviera'] > :is(span, h2) {
+  font-style: italic;
+  font-weight: 400;
+  font-size: 14.5cqw;
+}
+.sl-print[data-scene='Grove'] > :is(span, h2) {
+  font-size: 13cqw;
+}
+.sl-print[data-wide] > h2 {
+  left: 6%;
+  font-size: 10cqw;
+}
+.sl-grid.sl-templates article > div {
+  margin-top: 12px;
+}
+.sl-templates .sl-inks {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-bottom: 5px;
+}
+.sl-inks i {
+  margin: 0;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1px #8080803d;
+}
+.sl-templates article > div > button {
+  background: var(--ui-fill);
+  width: 30px;
+  height: 30px;
+  border-radius: 9px;
+}

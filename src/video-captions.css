@@ -1,0 +1,197 @@
+.mq-picture .vc-stage {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.vc-stage canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.mq-picture .vc-stage .vc-hit {
+  position: absolute;
+  pointer-events: auto;
+  min-width: 0;
+  min-height: 0;
+  padding: 0;
+  border-radius: 3px;
+  cursor: move;
+  touch-action: none;
+  background: transparent;
+}
+.mq-picture:has(.mq-pick-point) .vc-stage .vc-hit {
+  pointer-events: none;
+}
+.mq-picture .vc-stage .vc-hit:is(:hover, :focus-visible, [aria-pressed='true']) {
+  outline: 1.5px solid #65a4ff;
+  outline-offset: 1px;
+  box-shadow: 0 0 0 1px #fff9;
+}
+.vc-controls {
+  container: caption / inline-size;
+  margin-top: 9px;
+  font-size: 12px;
+  color: var(--ui-text);
+  font-variant-numeric: tabular-nums;
+}
+.vc-controls .vc-line,
+.vc-controls .vc-style,
+.vc-controls .vc-times,
+.vc-controls .vc-number,
+.vc-controls .vc-number span {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.vc-controls .vc-line {
+  flex-wrap: wrap;
+}
+.vc-controls .vc-settings {
+  margin-top: 7px;
+  gap: 8px 14px;
+}
+.vc-controls .vc-line button {
+  min-width: var(--ui-control-small);
+  height: var(--ui-control-small);
+  padding: 0 5px;
+  gap: 5px;
+  color: var(--ui-secondary);
+}
+.vc-controls .vc-line button svg {
+  width: 15px;
+  height: 15px;
+}
+.vc-controls .vc-line .vc-add {
+  height: var(--ui-control-size);
+  border-radius: var(--ui-radius-button);
+  background: var(--ui-fill);
+  font-weight: var(--ui-weight-medium);
+  padding-inline: 12px;
+}
+.vc-controls .vc-line .vc-add svg:last-child {
+  width: 13px;
+  color: var(--ui-muted);
+}
+.vc-controls .vc-line .vc-add:hover {
+  background: var(--ui-hover);
+}
+.vc-controls .vc-line button[aria-pressed='true'] {
+  background: color-mix(in srgb, var(--ui-blue) 10%, transparent);
+  color: var(--ui-blue);
+}
+.vc-controls .vc-line :is(select, textarea) {
+  max-width: 100%;
+  font-size: 12.5px;
+  margin: 0;
+  padding: 5px 10px;
+  line-height: 18px;
+  height: var(--ui-control-size);
+  border-radius: var(--ui-radius);
+  resize: none;
+  color: var(--ui-text);
+}
+.vc-controls .vc-line select {
+  text-overflow: ellipsis;
+  width: 131px;
+  padding-right: 26px;
+}
+.vc-controls .vc-line textarea {
+  min-height: 30px;
+  flex: 1;
+  min-width: 100px;
+  scrollbar-width: thin;
+}
+.vc-controls .vc-line textarea:focus {
+  field-sizing: content;
+  height: auto;
+  min-height: 30px;
+  max-height: 68px;
+}
+.vc-controls .vc-number {
+  color: var(--ui-muted);
+  font-size: 11.5px;
+  gap: 5px;
+}
+.vc-controls .vc-number span {
+  border-radius: var(--ui-radius);
+  background: var(--ui-fill);
+  font-size: 11.5px;
+  gap: 2px;
+  height: var(--ui-control-size);
+  padding: 0 7px;
+  color: var(--ui-muted);
+}
+.vc-controls .vc-number span:focus-within {
+  outline: 2px solid var(--ui-blue);
+}
+.vc-controls .vc-number input[type='number'] {
+  padding: 0;
+  border: 0;
+  color: var(--ui-text);
+  width: 6.4ch;
+  font-size: 12px;
+  text-align: right;
+  outline: none;
+  box-shadow: none;
+  background: transparent;
+}
+.vc-controls .vc-settings > .vc-number input[type='number'] {
+  width: 3.9ch;
+}
+.vc-controls .vc-style {
+  gap: 3px;
+}
+.vc-controls .vc-color {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 28px;
+  cursor: pointer;
+}
+.vc-controls .vc-color input[type='color'] {
+  border: none;
+  background: none;
+  box-shadow: none;
+  padding: 0;
+  width: 19px;
+  height: 19px;
+  cursor: pointer;
+}
+.vc-color input[type='color']::-webkit-color-swatch-wrapper {
+  padding: 0;
+}
+.vc-color input[type='color']::-webkit-color-swatch {
+  border-radius: 50%;
+  border: 1px solid #6a6d7744;
+  box-shadow:
+    0 0 0 1.5px var(--ui-panel),
+    0 0 0 2.5px var(--ui-border);
+}
+@container caption (max-width:575px) {
+  .vc-controls .vc-settings {
+    gap: 6px;
+    justify-content: space-between;
+  }
+  .vc-controls .vc-times {
+    flex: 1 0 auto;
+  }
+  .vc-controls .vc-line {
+    gap: 6px;
+  }
+}
+@container caption (max-width:460px) {
+  .vc-controls .vc-line textarea {
+    flex-basis: 100%;
+    order: 1;
+  }
+  .vc-controls .vc-line select {
+    flex: 1;
+    width: auto;
+  }
+  .vc-controls .vc-number {
+    gap: 4px;
+  }
+  .vc-controls .vc-number input[type='number'] {
+    width: 5.5ch;
+  }
+}

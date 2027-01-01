@@ -1,0 +1,222 @@
+.alignment-sample {
+  position: absolute;
+  top: 0;
+  left: -20000px;
+  pointer-events: none;
+  opacity: 0;
+}
+.alignment-guides {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+  color: #596875;
+}
+.alignment-guides path {
+  stroke: currentColor;
+  stroke-width: 1.2;
+  fill: none;
+}
+.alignment-guides [data-align] {
+  stroke: #627c8d;
+  stroke-width: 1;
+  opacity: 0.6;
+}
+.alignment-guides [data-align='center'] {
+  stroke-dasharray: 6 3;
+}
+.alignment-guides [data-align='offset'] {
+  stroke: #b7532c;
+  stroke-dasharray: 3 2;
+  fill: transparent;
+}
+.alignment-guides .offset,
+.alignment-guides .uneven {
+  color: #9e4827;
+}
+.alignment-guides .even {
+  color: #007e73;
+}
+.alignment-guides g rect {
+  fill: currentColor;
+  stroke: #ffffff99;
+  stroke-width: 0.7;
+}
+.alignment-guides text {
+  font: var(--ui-weight-medium) 10.5px var(--ui-font);
+  font-variant-numeric: tabular-nums;
+  text-anchor: middle;
+  fill: white;
+}
+.alignment-review,
+.spacing-review {
+  --review-top: calc(var(--bar-top, 9px) + var(--tool-size, 34px) + 2 * var(--tool-pad, 5px) + 10px);
+  --review-inset: var(--bar-inset, 12px);
+  position: absolute;
+  top: var(--review-top);
+  z-index: 5;
+  width: min(318px, 100% - 2 * var(--review-inset));
+  max-height: calc(100% - var(--review-top) - 10px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 10px 12px 12px;
+  border-radius: var(--ui-radius-panel);
+  box-shadow: var(--ui-shadow);
+  background: var(--ui-panel);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: var(--ui-secondary);
+}
+.alignment-review {
+  right: var(--review-inset);
+}
+.alignment-review :is(header, footer, .alignment-results),
+.spacing-review header,
+.alignment-progress {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.alignment-review header,
+.spacing-review header {
+  margin: 0 -4px 0 3px;
+  color: var(--ui-text);
+  font-size: 13px;
+}
+.alignment-review header strong,
+.spacing-review header strong {
+  margin-right: auto;
+}
+.alignment-review button,
+.alignment-review select,
+.spacing-review button {
+  min-width: 26px;
+  height: 28px;
+  border-radius: 8px;
+  padding: 0 8px;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: var(--ui-weight-medium);
+}
+.alignment-review svg.lucide {
+  width: 15px;
+  height: 15px;
+}
+:is(.alignment-review, .spacing-review) header button {
+  padding: 0;
+  color: var(--ui-muted);
+}
+.alignment-scope {
+  position: relative;
+  min-width: 0;
+  max-width: 43%;
+}
+.alignment-scope select {
+  max-width: 100%;
+  appearance: none;
+  background: var(--ui-fill);
+  border: none;
+  color: var(--ui-secondary);
+  padding-right: 21px;
+  text-overflow: ellipsis;
+}
+.alignment-scope select:hover {
+  background: var(--ui-hover);
+}
+.alignment-scope svg.lucide {
+  position: absolute;
+  top: 8px;
+  right: 6px;
+  width: 12px;
+  height: 12px;
+  pointer-events: none;
+}
+.alignment-results {
+  justify-content: space-between;
+  min-height: 28px;
+  margin: 0 0 7px 3px;
+}
+.alignment-results button {
+  color: var(--ui-blue);
+}
+.alignment-measures {
+  padding: 3px;
+  background: var(--ui-fill);
+  border-radius: var(--ui-radius);
+}
+.alignment-measures button {
+  width: 100%;
+  height: 32px;
+  gap: 8px;
+  color: var(--ui-text);
+}
+.alignment-measures button span {
+  margin-left: auto;
+  color: var(--ui-muted);
+  font-weight: var(--ui-weight-text);
+}
+.alignment-measures button[aria-pressed='true'] span[data-difference='true'] {
+  color: var(--ui-warn);
+}
+.alignment-measures button[aria-pressed='false'] {
+  color: var(--ui-muted);
+}
+.alignment-measures button[aria-pressed='false'] svg:last-child {
+  visibility: hidden;
+}
+.alignment-measures button svg:last-child,
+.alignment-progress svg {
+  color: var(--ui-blue);
+}
+.alignment-review footer {
+  justify-content: space-between;
+  padding-top: 10px;
+}
+.alignment-review .alignment-filter[aria-pressed='true'] {
+  background: var(--ui-fill);
+  color: var(--ui-blue);
+}
+.alignment-review .alignment-draft,
+.spacing-review .spacing-ask {
+  background: var(--ui-primary);
+  color: var(--ui-primary-ink);
+  height: 30px;
+  padding-inline: 10px;
+}
+.alignment-review .alignment-draft:enabled:hover,
+.spacing-review .spacing-ask:enabled:hover {
+  background: var(--ui-primary-hover);
+}
+.alignment-hint {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  clip-path: inset(50%);
+  overflow: hidden;
+}
+@container (max-width: 335px) {
+  .alignment-review button {
+    padding-inline: 6px;
+  }
+}
+@container (max-width: 302px) {
+  .alignment-review {
+    padding-inline: 9px;
+  }
+  .alignment-review .alignment-draft svg,
+  .alignment-review .alignment-filter svg {
+    display: none;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .alignment-review,
+  .spacing-review {
+    animation: review-in 175ms cubic-bezier(0.22, 0.74, 0.28, 1);
+  }
+  @keyframes review-in {
+    from {
+      opacity: 0;
+      translate: 0 -5px;
+    }
+  }
+}

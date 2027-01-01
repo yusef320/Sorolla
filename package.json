@@ -1,0 +1,72 @@
+{
+  "name": "sorolla",
+  "productName": "Sorolla",
+  "version": "0.2.37",
+  "private": true,
+  "license": "Apache-2.0",
+  "repository": "github:yusef320/sorolla",
+  "homepage": "https://www.sorolla.app",
+  "bugs": "https://github.com/yusef320/sorolla/issues",
+  "description": "Local macOS design studio for editable screens, slides, motion and video",
+  "main": "dist/main.cjs",
+  "scripts": {
+    "setup": "npm ci && install-electron && npm run check",
+    "dev": "npm run build && SOROLLA_DEV=1 electron .",
+    "build": "node scripts/build.mjs",
+    "start": "npm run build && electron .",
+    "check": "tsc --noEmit",
+    "package": "npm run build && node scripts/package.mjs",
+    "test": "node scripts/test.mjs",
+    "test:headless": "node scripts/test.mjs",
+    "test:desktop": "npm run build && node scripts/test.mjs --desktop",
+    "preview": "./scripts/preview.command",
+    "verify-app": "node scripts/verify-app.mjs",
+    "test:studio": "node --test --test-concurrency=1 tests/studio-polish.test.mjs tests/design-chat.test.mjs tests/chat-performance.test.mjs tests/navigation-performance.test.mjs tests/canvas-notes.test.mjs tests/design-menu.test.mjs tests/unslop.test.mjs tests/queue-order.test.mjs tests/system-queue.test.mjs tests/coding-queue.test.mjs tests/system-library.test.mjs tests/library-updates.test.mjs tests/subagents.test.mjs tests/chat-names.test.mjs tests/coding-setup.test.mjs",
+    "test:imports": "node --test --test-concurrency=1 tests/visual-import.test.mjs tests/figma-native.test.mjs tests/figma-import.test.mjs tests/archive.test.mjs",
+    "test:recovery": "node --test --test-concurrency=1 tests/media-queue.test.mjs tests/media-chat.test.mjs tests/chat-preview.test.mjs tests/sidebar-fold.test.mjs",
+    "verify:tools": "node scripts/check-installers.mjs",
+    "verify:preview": "npm run check && npm test && npm run test:studio && npm run test:imports && npm run test:offline && npm run dmg && npm run test:recovery && npm run verify:background && npm run verify-app",
+    "verify:background": "node scripts/studio-regression.mjs && node scripts/check-responsiveness.mjs && node scripts/check-stability.mjs && node scripts/check-large-design.mjs && node scripts/check-claude-design.mjs && node scripts/check-workspaces.mjs && node scripts/check-sidebar.mjs && node scripts/check-toolbar.mjs && node scripts/check-video-layout.mjs && node scripts/check-local.mjs && node scripts/check-notes.mjs && node scripts/check-film.mjs && node scripts/check-start.mjs && node scripts/check-connect.mjs && node scripts/check-support.mjs",
+    "test:offline": "node --test --test-concurrency=1 tests/native-film.test.mjs tests/design-revision.test.mjs tests/design-files.test.mjs tests/motion-render.test.mjs tests/system-pack.test.mjs",
+    "dmg": "node scripts/macos/installer.mjs --local",
+    "release:mac": "node scripts/macos/installer.mjs",
+    "release:submit": "node scripts/macos/installer.mjs --cloud",
+    "release:finish": "node scripts/macos/installer.mjs --finish",
+    "format:check": "prettier --check \"src/**/*.{ts,tsx}\" \"desktop/**/*.ts\" \"tests/**/*.mjs\" \"scripts/**/*.mjs\"",
+    "test:about": "node scripts/check-support.mjs",
+    "test:pr": "npm run check && npm run format:check && npm test && npm run test:about && node --test --test-concurrency=1 tests/coding-setup.test.mjs && npm run build"
+  },
+  "devDependencies": {
+    "@fontsource-variable/instrument-sans": "^5.3.1",
+    "@lobehub/icons-static-svg": "^1.107.0",
+    "@types/node": "^26.6.12",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@types/three": "^0.180.0",
+    "dompurify": "^3.5.1",
+    "electron": "^45.7.0",
+    "esbuild": "^0.28.2",
+    "immer": "^11.2.14",
+    "jszip": "^3.10.2",
+    "lucide-react": "^1.92.0",
+    "pdf-lib": "^1.17.1",
+    "playwright-core": "^1.66.0",
+    "pptxgenjs": "4.0.0",
+    "prettier": "^3.10.3",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "typescript": "^7.0.2",
+    "webm-muxer": "5.1.4"
+  },
+  "overrides": {
+    "image-size": "2.0.3"
+  },
+  "engines": {
+    "node": ">=26"
+  },
+  "dependencies": {
+    "posthog-node": "~6.0",
+    "smol-toml": "^1.9.1",
+    "three": "^0.180.0"
+  }
+}
