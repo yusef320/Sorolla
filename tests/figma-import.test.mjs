@@ -63,11 +63,13 @@ test('Import design converts a Figma document locally and preserves an editable 
     await editor.waitFor()
     await click('Increase font size', editor)
     await click('Save', editor)
+    // Saving replaces the iframe document. Resolve the layer again on each poll.
     await page.waitForFunction(
       () =>
-        document.querySelector('.board iframe').contentDocument.querySelector('[aria-label="Greeting"]')
-          .style.fontSize === '41px',
+        document.querySelector('.board iframe')?.contentDocument?.querySelector('[aria-label="Greeting"]')
+          ?.style.fontSize === '41px',
     )
+    assert.equal(await greeting.evaluate((el) => getComputedStyle(el).fontSize), '41px')
     assert.match((await saved()).d.frames[0].html, /font-size: 41px/)
     assert.equal((await saved()).d.name, 'Coastal study')
     await start()

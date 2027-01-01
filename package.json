@@ -34,7 +34,7 @@
     "release:finish": "node scripts/macos/installer.mjs --finish",
     "format:check": "prettier --check \"src/**/*.{ts,tsx}\" \"desktop/**/*.ts\" \"tests/**/*.mjs\" \"scripts/**/*.mjs\"",
     "test:about": "node scripts/check-support.mjs",
-    "test:pr": "npm run check && npm run format:check && npm test && npm run test:about && node --test --test-concurrency=1 tests/coding-setup.test.mjs && npm run build"
+    "test:pr": "npm run check && npm run format:check && npm test && npm run test:about && node --test --test-concurrency=1 tests/coding-setup.test.mjs tests/figma-import.test.mjs && npm run build"
   },
   "devDependencies": {
     "@fontsource-variable/instrument-sans": "^5.3.1",

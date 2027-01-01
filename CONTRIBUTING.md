@@ -42,7 +42,7 @@ The [architecture guide](docs/architecture.md) maps the editor, native helpers a
 | --- | --- |
 | `npm run check` | TypeScript without opening a window |
 | `npm test` | Default tests, serial execution, synthetic providers |
-| `npm run test:pr` | TypeScript, formatting, default tests, About and coding setup in Chrome, then native build |
+| `npm run test:pr` | TypeScript, formatting, default tests, About, coding setup and Figma imports in Chrome, then native build |
 | `npm run test:studio` | Real renderer in Chrome with offline provider fixtures for chat, limits, design systems and publication |
 | `npm run verify:preview` | Run local release checks, build a DMG and verify the packaged application with disposable profiles |
 | `npm run verify:tools` | Optional network downloads into disposable folders followed by CLI version checks |
