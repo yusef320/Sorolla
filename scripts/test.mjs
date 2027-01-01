@@ -12,6 +12,7 @@ const headless = [
   'copilot',
   'device-layout',
   'direct-api',
+  'documentation',
   'eleven-media',
   'fig-kiwi',
   'film-plan',
