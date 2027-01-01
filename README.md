@@ -1,61 +1,51 @@
+<h1 align="center">
+  <img src="docs/images/sorolla-icon.png" width="88" height="88" alt=""><br>
+  Sorolla
+</h1>
 <p align="center">
-  <img src="assets/Sorolla-mini.png" width="64" height="64" alt="">
+  <strong>An open-source design studio for Mac</strong><br>
+  Design an interface, test it across screen sizes and open a pull request.
 </p>
-<h1 align="center">Sorolla</h1>
-<p align="center"><strong>An open-source design studio for Mac</strong><br>
-Sketch an interface, test it on different screens and turn it into a pull request.</p>
 
 <p align="center">
   <a href="https://www.sorolla.app/Sorolla.dmg"><strong>Download for Mac</strong></a> ·
-  <a href="https://www.sorolla.app/#product">Interactive tour</a> ·
-  <a href="GUIDE.md">User guide</a> ·
-  <a href="CONTRIBUTING.md">Contribute</a>
+  <a href="https://www.sorolla.app/#product">Live tour</a> ·
+  <a href="GUIDE.md">User guide</a>
 </p>
 
-[![Sorolla showing the Alpine guide conversation and eight mobile screens, including a trail map, weather and a packing list](docs/images/alpine-guide.jpg)](https://www.sorolla.app/#product)
+[![Alpine guide in Sorolla with a sample chat and eight mobile screens, including a trail map, weather and a packing list](docs/images/alpine-guide.jpg)](https://www.sorolla.app/#product)
 
-Sorolla keeps your designs on your Mac. Start from a blank canvas, import a Figma file or edit an existing HTML page. Move elements, change the type, leave comments and compare layouts. You can do all of that offline, without an account.
+Start with a blank canvas or [import a Figma file or an HTML page](GUIDE.md#import-design). Edit layouts, leave comments and preview changes offline without an account. Sorolla saves your work on your Mac.
 
-When you want help, [connect a model](PROVIDERS.md) such as Claude Code or Codex. Ask for a change on the canvas, then give a coding agent the frames you want to implement. Review the diff and previews before you publish.
+You can also [connect Claude Code, Codex or another provider](PROVIDERS.md) to edit designs in chat or implement them in a repository. Connected providers may receive prompts, attachments and relevant project files. See the [privacy policy](https://www.sorolla.app/privacy/).
 
 ## Install on macOS
 
 **Apple silicon · macOS 26 or later · Beta 0.2.38**
 
-[Download Sorolla](https://www.sorolla.app/Sorolla.dmg), open the disk image and drag the app into Applications. Already using Sorolla? Choose **Check now** in **Settings → Updates & feedback** or quit and replace the app manually. Your library stays on your Mac. [Check the download](https://www.sorolla.app/support/)
+[Download Sorolla](https://www.sorolla.app/Sorolla.dmg), open the disk image and drag Sorolla into Applications. [Verify the download](https://www.sorolla.app/support/).
 
-## Try a project
+To update, choose **Settings → Updates & feedback → Check now** or quit and replace the app manually. Your library stays on your Mac.
 
-Choose **File → Add sample designs**. Each sample opens as an editable project.
+## Try a sample
 
-| Start with | Try this |
-| --- | --- |
-| **Sessions** | Change a screen and [compare two device sizes](docs/images/compare-responsive.png). |
-| **Forma** | Edit a slide, present the deck and export a PowerPoint file. |
-| **Studio loop** | [Trim a video](docs/images/film-selection.png), add a caption and export an MP4. |
+Choose **File → Add sample designs** to create a **Samples** folder.
 
-<table>
-<tr>
-<td width="50%"><img alt="Responsive design preview" src="docs/images/compare-responsive.png"></td>
-<td width="50%"><img alt="Cutting a clip on the video timeline" src="docs/images/film-selection.png"></td>
-</tr>
-<tr>
-<td><strong>Try a design at different widths</strong><br>Compare layouts without leaving the canvas.</td>
-<td><strong>Edit a clip in context</strong><br>Keep the original while you try a different cut.</td>
-</tr>
-</table>
+- **Website** — Compare the desktop and mobile layouts, then follow **Book a seat** in the preview.
+- **Forma** — Edit the cover slide and export the deck as a PowerPoint file.
+- **Studio loop** — Replace the “After hours” title and export the clip as an MP4.
 
-## From a design to a pull request
+## From design to pull request
 
-1. Select **Implement in project** and choose the frames and a trusted Git repository.
-2. Review the brief. The [coding agent](docs/images/coding-chat.png) works in a separate Git worktree. **Full access** starts off. Enabling it lets the agent run commands and access files outside the worktree without asking.
-3. Inspect the preview and [review the patch](docs/images/coding-review.png). Publish when ready, or keep iterating locally.
+1. Choose **Implement in project** beside **Export**. Select a trusted Git repository and the frames to implement.
+2. Review the brief and send it to the coding agent. Sorolla creates a separate Git worktree so your uncommitted changes stay in place.
+3. Preview the result and review the diff. Keep working locally or choose **Open pull request** to publish to GitHub.
 
-See [coding sessions](GUIDE.md#hand-off-a-design), [supported imports](GUIDE.md#import-design) and [provider access and billing](PROVIDERS.md). The screenshots use sample projects and simulated replies.
+**Full access** is off by default. Enabling it lets the agent run commands and access files outside the worktree without asking. See the [coding guide](GUIDE.md#hand-off-a-design) for permissions, GitHub setup and GitLab merge requests.
 
 ## Build from source
 
-Use macOS 26 or later, Apple Command Line Tools with the macOS 26 SDK or newer, Node.js 26 and npm 11. No API key is required. With nvm, run `nvm use` inside the checkout.
+Use macOS 26 or later, Apple Command Line Tools with the macOS 26 SDK or newer, Node.js 26 and npm 11. No API key is required. If you use nvm, run `nvm use` inside the checkout before setup.
 
 ```sh
 git clone https://github.com/yusef320/sorolla.git
@@ -64,22 +54,24 @@ npm run setup
 npm run dev
 ```
 
-Development uses a separate library. Installed CLI accounts and any projects you choose remain available. Connected providers may receive prompts, attachments and relevant project files. [Read the privacy policy](https://www.sorolla.app/privacy/).
+The development app uses a separate library and can access your existing CLI accounts and any projects you open.
 
-| Command | What it does |
+| Command | Purpose |
 | --- | --- |
-| `npm test` | Runs the default suite with temporary files and synthetic providers. |
-| `npm run test:headless` | Runs Node and offline Chrome tests without launching Electron. |
-| `npm run test:pr` | Runs the pull request checks, including Chrome tests and a native build. |
-| `npm run package` | Builds a local app in `release/0.2.38/`. |
-| `npm run preview` | Opens the local package with its own preview library. |
+| `npm test` | Run the default Node.js tests with simulated providers. |
+| `npm run test:headless` | Run Node.js and offline Chrome tests without launching Electron. |
+| `npm run test:pr` | Run pull request checks, including Chrome tests and a native build. |
+| `npm run package` | Build a local app in `release/<version>/`. |
+| `npm run preview` | Open the local package with a separate preview library. |
 
 ## Contribute
 
-[Report a bug](https://github.com/yusef320/sorolla/issues/new/choose) or fork the project and open a pull request. The [architecture map](docs/architecture.md) shows where each feature lives. Read the [contributor guide](CONTRIBUTING.md) for testing and review, and [report security issues privately](SECURITY.md).
+[Report a bug](https://github.com/yusef320/sorolla/issues/new/choose) or fork the project and open a pull request. The [architecture map](docs/architecture.md) shows where each feature lives. The [contributor guide](CONTRIBUTING.md) covers testing and review. Please [report security issues privately](SECURITY.md).
 
-## Your work and the license
+## Ownership and license
 
 **Your work is yours.** You can share, license and sell what you create without paying or crediting Sorolla. Third-party materials and AI providers may have their own terms.
 
-The code and documentation use [Apache 2.0](LICENSE), including commercial reuse. The [Sorolla name and logo](BRAND.md) have a separate policy. See the [app terms](licenses/Sorolla.txt), [notice](NOTICE) and [third-party credits](THIRD_PARTY.md).
+The code and documentation are available under the [Apache License 2.0](LICENSE), which allows commercial use. The [Sorolla name and logo](BRAND.md) have a separate policy.
+
+[App terms](licenses/Sorolla.txt) · [Notice](NOTICE) · [Third-party credits](THIRD_PARTY.md)
