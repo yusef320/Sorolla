@@ -12,7 +12,7 @@ Sketch an interface, test it on different screens and turn it into a pull reques
   <a href="CONTRIBUTING.md">Contribute</a>
 </p>
 
-![A presentation for the Forma listening room beside its coding chat and Git branch](docs/images/coding-chat.png)
+[![Sorolla showing the Alpine guide conversation and eight mobile screens, including a trail map, weather and a packing list](docs/images/alpine-guide.jpg)](https://www.sorolla.app/#product)
 
 Sorolla keeps your designs on your Mac. Start from a blank canvas, import a Figma file or edit an existing HTML page. Move elements, change the type, leave comments and compare layouts. You can do all of that offline, without an account.
 
@@ -48,7 +48,7 @@ Choose **File → Add sample designs**. Each sample opens as an editable project
 ## From a design to a pull request
 
 1. Select **Implement in project** and choose the frames and a trusted Git repository.
-2. Review the brief. The agent works in a separate Git worktree. **Full access** starts off. Enabling it lets the agent run commands and access files outside the worktree without asking.
+2. Review the brief. The [coding agent](docs/images/coding-chat.png) works in a separate Git worktree. **Full access** starts off. Enabling it lets the agent run commands and access files outside the worktree without asking.
 3. Inspect the preview and [review the patch](docs/images/coding-review.png). Publish when ready, or keep iterating locally.
 
 See [coding sessions](GUIDE.md#hand-off-a-design), [supported imports](GUIDE.md#import-design) and [provider access and billing](PROVIDERS.md). The screenshots use sample projects and simulated replies.
