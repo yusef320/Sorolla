@@ -1,7 +1,4 @@
-<h1 align="center">
-  <img src="docs/images/sorolla-icon.png" width="88" height="88" alt=""><br>
-  Sorolla
-</h1>
+<h1 align="center"><img src="docs/images/sorolla-icon.png" width="88" height="88" alt=""><br>Sorolla</h1>
 <p align="center">
   <strong>An open-source design studio for Mac</strong><br>
   Design an interface, test it across screen sizes and open a pull request.
