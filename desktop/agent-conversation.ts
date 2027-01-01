@@ -13,23 +13,33 @@ export type CodingTurn = {
   error?: string
 }
 
+// Revisions describe public updates, including activity flushed by timers.
+// Leave ignored records, private output and repeated snapshots out of IPC.
+const revisions = new WeakMap<CodingTurn, number>()
+export const turnRevision = (turn: CodingTurn) => revisions.get(turn) ?? 0
+
 // Persist only user-facing text and the same sanitized operations shown in studio chat.
 export function codingStream(agent: Implementation['agent'], turn: CodingTurn) {
+  const changed = () => revisions.set(turn, turnRevision(turn) + 1)
   const events = activityReporter((event) => {
     // Codex exposes public summaries in its JSON stream. Other coding
     // sessions do not explicitly request summarized thinking.
     if (event.kind === 'thought' && agent !== 'Codex') return
     recordActivity(turn.activity, event, 200)
+    changed()
   })
   let lastId = ''
   let failure = ''
   function message(text: unknown, id = '') {
     if (typeof text !== 'string' || !text.trim()) return
     const value = text.slice(-16000)
-    if (lastId && lastId === id) turn.messages[turn.messages.length - 1] = value
-    else if (turn.messages.at(-1) !== value) turn.messages.push(value)
+    const replace = lastId && lastId === id
     lastId = id
+    if (turn.messages.at(-1) === value) return
+    if (replace) turn.messages[turn.messages.length - 1] = value
+    else turn.messages.push(value)
     if (turn.messages.length > 40) turn.messages.shift()
+    changed()
   }
   function read(row: string) {
     let data

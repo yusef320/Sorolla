@@ -27,7 +27,9 @@ Use `npm run dev` for the separate development library. The [setup guide](README
 
 ## Folders and repositories
 
-Open **Limits** at the bottom of the sidebar to see the active allowances for Codex, Claude and Antigravity when reported. Drag providers or use the arrow buttons to put the most useful two first. Those two appear beside Limits. **Reset** restores the original order. Changing this order never changes which account receives a request.
+Open **Limits** at the bottom of the sidebar to see the allowances reported by Codex, Claude and Antigravity. While the sidebar is visible, Sorolla checks connected subscriptions every two minutes and at earlier reported reset times. Checks pause while the window is hidden and catch up when you return. Select **Refresh limits** to check immediately.
+
+Drag providers or use the arrow buttons to put the most useful two first. Those two appear beside Limits. **Reset** restores the original order. Changing this order never changes which account receives a request.
 
 Open a folder’s design system from its sidebar row. You can edit tokens directly or ask in the side chat for changes, including generated icons. Click a generated thumbnail to find it in Assets. Save the system to keep it in the folder.
 
@@ -38,11 +40,11 @@ The sidebar lists your designs under their folder. A project appears as one fold
 1. Press **⌘B** for the sidebar. Choose **New project** to create a directory on your Mac or **Open project** (⌘O) to use an existing directory. Each starts with a Main folder. Sorolla saves your work on this Mac by default. Opening a project leaves the directory contents alone.
    - In **Settings → General → Project storage**, turn on **Save a copy in this project** to keep an additional `sorolla.json` in the open project. **Save copies in new projects** changes the default for future links. Turning off copies leaves the last file intact. Earlier `.design/` folders are untouched.
    - The file includes designs, comments, styles and embedded assets. Review it before committing it to Git. Chats, system drafts and generated media files stay in the local library.
-   - To restore a removed project from its file, reopen the same directory on the same Mac with the original library. Recovery also works when new file copies are off. Sorolla only loads snapshots it recognizes. A project copy cannot restore chats or replace a full library backup.
+   - To restore a removed project from its file, reopen the same directory on the same Mac with the original library. Recovery also works when new file copies are off. Sorolla only loads snapshots it recognizes. A project copy cannot restore chats or replace a full library backup. If you reopen a project and then undo its removal, Sorolla restores the older folder locally so the two copies cannot overwrite each other.
    - Choose **Extract design system** on the start screen or in the folder menu. Review the local scan and press **Send** for the selected agent to build a system. **Save for project** makes it the default for new designs and folders. **Edit project system** updates followers. Use **Folder settings** to override it or return to the project default.
 2. Choose **Add folder → New folder** to create a folder. Each folder has its own designs, styles, images, comments and chats. Use **New design** or **⌘N** to create another named tab. Closing a tab keeps the design in its sidebar folder. **Close preview** or closing the last tab gives chat the full width. Click a generated thumbnail to open that design beside the chat, or **Preview** in the header to bring back the active tab. The expand icon on a card shows the original version in full screen. Double-click a tab, design, folder or chat to rename it, or press **F2** in the sidebar. Right-click a row, or choose its **⋯** button, to rename, move or delete it. **Undo** appears for a few seconds after a deletion. **⌘K** searches the active folder for designs, slide and frame text, chats and comments. Open a match to jump to a slide, a layer or a video moment. Switch to **All folders** to search across folders. Search runs locally.
 3. Choose **Import design** or **⌘I** to bring a copy of an HTML file or ZIP archive into the current workspace. Use **Reference images** in the toolbar menu for local PNG, JPEG or WebP images. Edit or export a copy without touching the original file. Choose export destinations carefully if saving into a repository.
-4. Each design keeps its own chats. Use **New chat** in the design's **⋯** menu or the chat header, or **⇧⌘O**, for an independent conversation. A count appears beside a design with several chats. Click it to show or hide them. Every chat in a folder uses the current designs, including changes made by other chats. **⌘J** toggles chat. Drag its right edge to resize it, double-click to reset the width, or focus the divider and use the arrow keys.
+4. Each design keeps its own chats. Use **New chat** in the design's **⋯** menu or the chat header, or **⇧⌘O**, to start a separate conversation. A count appears beside a design with several chats. Click it to show or hide them. Every chat in a folder uses the current designs, including changes made by other chats. The model can choose to search other conversations in that folder, even for a different design. Try “Find the checkout spacing we agreed on in another chat and use it here” or “What did we decide about Header.tsx?” **⌘J** toggles chat. Drag its right edge to resize it, double-click to reset the width, or focus the divider and use the arrow keys.
 
 ## Start a design
 
@@ -245,7 +247,8 @@ With multiple Claude Code, Codex or Antigravity accounts, **Switch accounts at t
 - To respond immediately, check the action beside **Queue**. [Steer](docs/images/queue-live.png) adds text to the current reply when Claude Code or GitHub Copilot accepts live input. **Interrupt & send** stops the current reply and starts a new turn. Sorolla uses this action for Codex and for messages with files. Press ⌘Return for the displayed action. If ⌘Return is your usual send shortcut, it queues instead and ⇧⌘Return takes the immediate action.
 - Stop or a failed reply pauses the queue. You can also pause, edit, reorder, resume or remove waiting messages above the composer. If the account, model or selection changes, return to the original context before resuming. After a restart, [Recovered drafts](docs/images/recovered-messages.png) keeps waiting text for review. Choose **Restore** with an empty composer and check the account and target before sending. Reattach files or selections yourself. If delivery was uncertain, check the last response before choosing **Retry**.
 - Request a change or an entire design. Valid edits take effect automatically. Use the comparison in chat to inspect them, then **Undo** or **Redo**. A batch that would overwrite newer work, orphan a pin or affect another design outside the explicit targets is skipped. A reply still belongs to the original folder and chat if you navigate away. Stop cancels a running request and restores the draft when possible.
-- A turn includes the chosen chat history, bounded workspace markup, style values, asset references and explicit attachments. A local search can add up to four same-folder design summaries, with a combined budget under 7,900 UTF-8 bytes. The summaries use design names, relevant visible copy, type, colors and clip metadata. They omit other chats’ transcripts. In a linked project, [design chat](PROVIDERS.md#design-context-and-edits) can share relative file names, excerpts and image previews. [Design system chat](PROVIDERS.md#design-system-assistant) can also share project excerpts. Review sensitive folders before sending. Account checks may contact the vendor.
+- A turn includes the chosen chat history, bounded workspace markup, style values, asset references and explicit attachments. A local search can add up to four same-folder design summaries, with a combined budget under 7,900 UTF-8 bytes. The summaries use design names, relevant visible copy, type, colors and clip metadata. In a linked project, [design chat](PROVIDERS.md#design-context-and-edits) can share relative file names, excerpts and image previews. [Design system chat](PROVIDERS.md#design-system-assistant) can also share project excerpts. Review sensitive folders before sending. Account checks may contact the vendor.
+- **Settings → General → Let models search chats in this folder** lets a model request short excerpts from completed design and coding conversations. It’s on by default with **Recent messages**. Only a search sends excerpts to the model. The design chat activity list shows when it searches. Turn the setting off to disable searches, or choose **Latest message only** to disable both search and recent history. Folders stay separate even when they share a linked project. **No project** chats stay separate too.
 - To move a design with its chats, media and version history, drag it onto another folder, or choose **Move to folder…** in its **⋯** menu. To move only a chat, choose **Show chats** on its design, then do the same with the chat. Finish or stop an active reply and clear any waiting messages first. Moving retains the transcript, draft, provider and model. The source keeps its designs and comments and receives an empty chat if needed. Old proposals are read-only. Moving sends no prompt. Your next message can include earlier conversation text as history, with design context and active references from the destination only.
 
 ### Favorite models
@@ -312,9 +315,13 @@ Use the [repository buttons](docs/images/coding-multi-preview.png) to switch pat
 
 **Changes** shows the staged patch. Use **Unified** or **Split** to compare lines and click a filename to collapse it. **Connect GitHub or GitLab** adds a missing origin shared by all worktrees. Confirm the repository and base branch before publishing.
 
+Switch back to the design and return to the same review to pick up where you left off. While the window stays open, Sorolla remembers the selected repository, preview settings, collapsed files and scroll position. A new coding turn starts a fresh review.
+
 Start from a branch already published on GitHub.com or GitLab.com. On GitHub, click **Open pull request** after reviewing the diff. Sorolla checks Git access and GitHub CLI sign-in, then asks the coding agent in the same chat to write the title and description. Sorolla verifies the staged patch again, pushes the reviewed branch, creates a pull request ready for review and opens its GitHub page. If the patch has changed, refresh the review with the agent before trying again.
 
 For GitLab, choose [Prepare MR](docs/images/coding-gitlab.png). The [draft editor](docs/images/coding-pr.png) also opens if GitHub access needs attention or you have saved custom copy. Check the title, description and target branch. **Restore agent draft** replaces your edits with the latest suggestion. **Push & create draft** pushes the reviewed change and asks the authenticated host CLI (`gh` or `glab`) to create a draft. If that CLI is unavailable, choose **Push branch** and then **Finish on GitHub** or **Finish on GitLab**. After a successful push, retrying checks for an existing request before creating one. A confirmed request stays linked from its coding chat. The folder button and `git worktree list` help you find the worktree after closing the tab.
+
+**Stop** cancels the remaining publication steps. If a push or pull request was already in progress, it may still finish. Check the branch and request on the host before retrying.
 
 For folders outside Git, **Open in Terminal** starts that agent in the project with the request and paths to the rendered HTML. The files stay in a new `sorolla-design-*` subfolder for reference.
 
@@ -328,17 +335,17 @@ Review the prompt and correct any inferred behavior or assumptions. Copy it for 
 
 The packaged app writes designs, chats, drafts and embedded assets to `~/Library/Application Support/Sorolla/studio.json`. Saves replace a temporary file atomically and retain the prior copy as `studio.json.bak`. Keep your own backups. To recover manually, quit Sorolla and preserve both copies before restoring the backup. The library is local JSON. Back up the sibling `Media/` directory along with the JSON files. Video and generated assets are stored there and referenced by ID. Saved API keys are encrypted separately using macOS-backed Electron safeStorage. Undo and redo retain up to 50 design states per folder during a session.
 
-**Desktop activity** — `npm test` runs the serial Node-only subset. After packaging, `npm run verify:background` uses headless Chrome and an isolated, hidden copy of the packaged app. The separate full desktop suite, interactive verification and screenshot scripts require an available display. They open windows, may take keyboard focus and may switch macOS Spaces. See [verification levels](CONTRIBUTING.md#verification-levels) for details.
+**While using your Mac**, run `npm run test:headless` for the Node and offline Chrome tests, or `npm test` for just the Node tests. The headless suite uses temporary profiles and leaves your desktop and clipboard alone. Native checks can activate Electron even when its windows are hidden. Reserve them for an available display. See [verification levels](CONTRIBUTING.md#verification-levels).
 
 ```sh
 npm run check
-npm test
-npm run test:offline
+npm run test:headless
 npm audit
 npm run package
-npm run verify:background
 
 # Requires an available display
+npm run test:offline
+npm run verify:background
 npm run test:desktop
 npm run verify-app
 node scripts/screenshots.mjs

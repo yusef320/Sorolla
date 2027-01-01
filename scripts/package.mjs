@@ -1,6 +1,7 @@
 // The pinned Electron package downloads its runtime on first use, including
 // on a clean machine that has never launched the development app.
 import 'electron'
+import { studioArt } from '../desktop/studio-art.mts'
 import { posthogToken } from './analytics.mjs'
 import { config } from '../desktop/support.ts'
 const support = config(
@@ -90,6 +91,7 @@ try {
   mkdirSync(res + '/app', { recursive: true })
   for (const f of [
     'main.cjs',
+    'library-worker.cjs',
     'preload.cjs',
     'eleven-mcp-server.cjs',
     'app.js',
@@ -98,6 +100,7 @@ try {
     'index.html',
     'dc-frame.html',
     'app.css',
+    ...studioArt,
   ])
     cpSync('dist/' + f, res + '/app/' + f)
   writeFileSync(

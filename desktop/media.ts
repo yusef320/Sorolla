@@ -1,5 +1,6 @@
+import { hydrate, mediaFile, readMediaFile } from './media-files'
 import { app, dialog, safeStorage, type BrowserWindow } from 'electron'
-import { constants, existsSync, lstatSync, readFileSync, writeFileSync, unlinkSync } from 'node:fs'
+import { existsSync, readFileSync, writeFileSync, unlinkSync } from 'node:fs'
 import { link, lstat, mkdir, open, unlink } from 'node:fs/promises'
 import { randomUUID } from 'node:crypto'
 import { join } from 'node:path'
@@ -16,11 +17,7 @@ import { generateEleven } from './eleven-media'
 
 const directory = () => join(app.getPath('userData'), 'Media')
 const secret = () => join(app.getPath('userData'), 'eleven.enc')
-function file(id: string) {
-  if (typeof id !== 'string' || !/^[a-f\d]{8}-(?:[a-f\d]{4}-){3}[a-f\d]{12}$/.test(id))
-    throw Error('Invalid media identifier.')
-  return join(directory(), id + '.asset')
-}
+const file = (id: string) => mediaFile(app.getPath('userData'), id)
 // A saved key takes precedence, even when locked. Never silently charge a
 // different account or block a coding session on an optional connector.
 export function elevenAccount() {
@@ -46,13 +43,7 @@ export function storeElevenKey(value: string) {
   if (!safeStorage.isEncryptionAvailable()) throw Error('Unlock Keychain to save a key.')
   writeFileSync(secret(), safeStorage.encryptString(value), { mode: 0o600 })
 }
-export function readGenerated(id: string) {
-  const path = file(id)
-  const stat = lstatSync(path, { throwIfNoEntry: false })
-  if (!stat?.isFile() || stat.size > 80 * 1024 * 1024 + 128)
-    throw Error('This media file is missing or unreadable on this Mac.')
-  return readFileSync(path, { encoding: 'utf8', flag: constants.O_RDONLY | constants.O_NOFOLLOW })
-}
+export const readGenerated = (id: string) => readMediaFile(app.getPath('userData'), id)
 // Publish only complete files. A concurrent import or job can never replace an
 // existing asset, even if it supplies the same ID.
 export async function saveMedia(id: string, data: string) {
@@ -70,24 +61,7 @@ export async function saveMedia(id: string, data: string) {
     await unlink(tmp).catch(() => {})
   }
 }
-export function hydrateMedia(content: string) {
-  if (!content.includes('@media(')) return content
-  return JSON.stringify(
-    JSON.parse(content, (key, value) => {
-      if (key !== 'assets' || !Array.isArray(value)) return value
-      for (const a of value) {
-        if (a?.generated && a.id === 'media-' + a.generated && a.data === '@media(' + a.generated + ')') {
-          try {
-            a.data = readGenerated(a.generated)
-          } catch {
-            /* Keep the pointer intact for file recovery. */
-          }
-        }
-      }
-      return value
-    }),
-  )
-}
+export const hydrateMedia = (content: string) => hydrate(app.getPath('userData'), content)
 export async function exportGenerated(win: BrowserWindow, id: string) {
   const data = readGenerated(id)
   const ext = new Map([

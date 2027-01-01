@@ -1,10 +1,10 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { ChevronUp, ChevronDown, ChevronRight, GripVertical, RefreshCw } from 'lucide-react'
-import { Mark, useProviderInfo } from './HarnessMark'
-import type { ProviderStatus, Subscription } from './provider-options'
+import { Mark } from './HarnessMark'
+import { useUsageLimits } from './provider-status'
+import { subscriptions, type ProviderStatus, type Subscription } from './provider-options'
 import './usage-meter.css'
 
-const subscriptions: Subscription[] = ['Codex', 'Claude', 'Gemini']
 const percent = new Intl.NumberFormat(undefined, { maximumFractionDigits: 1 })
 
 function resetText(ms?: number) {
@@ -199,15 +199,17 @@ function UsageDial({ left }: { left?: number }) {
 }
 
 function Limits({
+  status,
   onSettings,
   order,
   save,
 }: {
+  status: ReturnType<typeof useUsageLimits>
   onSettings: () => void
   order: Subscription[]
   save: (order: Subscription[]) => void
 }) {
-  const { info, pending, error, refresh } = useProviderInfo(true)
+  const { info, pending, error, refresh } = status
   const [dragging, drag] = useState<Subscription>()
   const connected = order.filter((name) => info[name]?.available)
   function move(name: Subscription, other: Subscription) {
@@ -285,7 +287,8 @@ function Limits({
 
 export function UsageMeter({ onSettings }: { onSettings: () => void }) {
   const [open, show] = useState(false)
-  const { info: known } = useProviderInfo(true)
+  const status = useUsageLimits()
+  const known = status.info
   const [order, setOrder] = useState(savedOrder)
   const [temporary, setTemporary] = useState(false)
   const pinned = order.filter((name) => known[name]?.available).slice(0, 2)
@@ -385,6 +388,7 @@ export function UsageMeter({ onSettings }: { onSettings: () => void }) {
           className="usage-popover"
         >
           <Limits
+            status={status}
             order={order}
             save={save}
             onSettings={() => {

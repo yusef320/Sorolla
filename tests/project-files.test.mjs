@@ -80,6 +80,39 @@ test('unrecognized edits and symbolic links are left alone', (t) => {
   assert.match(files.save(state), /left untouched/)
 })
 
+test('a chat-only save detects a missing or externally changed project copy', (t) => {
+  const { path, files, project, state, file } = fixture(t)
+  files.open(path, 'personal', 'file')
+  assert.equal(files.save(state), '')
+  const original = readFileSync(file, 'utf8')
+  project.workspaces[0].chats[0].draft = 'Private change'
+  const foreign = original.replace('First', 'Other')
+  writeFileSync(file, foreign)
+  assert.match(files.save(state), /changed outside/)
+  assert.equal(readFileSync(file, 'utf8'), foreign)
+  rmSync(file)
+  assert.equal(files.save(state), '')
+  assert.equal(readFileSync(file, 'utf8'), original)
+})
+
+test('duplicate links never compete for the same file or block other project copies', (t) => {
+  const { path, files, project, state, file } = fixture(t)
+  files.open(path, 'personal', 'file')
+  assert.equal(files.save(state), '')
+  const original = readFileSync(file, 'utf8')
+  project.workspaces[0].name = 'Older project'
+  const duplicate = structuredClone(project)
+  duplicate.workspaces[0].name = 'Reopened project'
+  files.open(path, 'other', 'file')
+  state.projects.push(duplicate, { ...project, areaId: 'other' })
+  assert.match(files.save(state), /same project file/)
+  assert.equal(readFileSync(file, 'utf8'), original)
+  assert.match(files.open(path, 'other', 'file'), /Older project/)
+  project.storage = 'local'
+  assert.equal(files.save(state), '')
+  assert.match(readFileSync(file, 'utf8'), /Reopened project/)
+})
+
 test('Default and legacy projects stay local, and disabling a copy leaves its last version intact', (t) => {
   const { path, files, project, state, file } = fixture(t)
   delete project.storage

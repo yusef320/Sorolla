@@ -211,6 +211,7 @@ echo '{"type":"item.completed","item":{"id":"b","type":"agent_message","text":"U
   await build({
     stdin: {
       contents: `export * from './desktop/worktree'
+      export { codingStream, turnRevision } from './desktop/agent-conversation'
       export { setProfileRoot, accountProfile, setConnected } from './desktop/account-profiles'`,
       resolveDir: process.cwd(),
       loader: 'ts',
@@ -225,12 +226,41 @@ echo '{"type":"item.completed","item":{"id":"b","type":"agent_message","text":"U
     startRun,
     runAction,
     review,
+    reviewUpdate,
+    codingStream,
+    turnRevision,
     githubRepo,
     followUp,
+    hasActiveRuns,
+    stopRuns,
     setProfileRoot,
     accountProfile,
     setConnected,
   } = await import(outfile)
+  await t.test('Progress revisions track only visible text and sanitized activity', () => {
+    const turn = { prompt: 'Build it', started: Date.now(), messages: [], activity: [] }
+    const stream = codingStream('Codex', turn)
+    stream.line('irrelevant output')
+    stream.line(JSON.stringify({ type: 'thread.started', thread_id: 'private' }))
+    assert.equal(turnRevision(turn), 0)
+    const update = (text) =>
+      stream.line(JSON.stringify({ type: 'item.updated', item: { id: 'm', type: 'agent_message', text } }))
+    update('Working')
+    update('Working')
+    assert.equal(turnRevision(turn), 1)
+    update('Working on navigation')
+    assert.equal(turnRevision(turn), 2)
+    assert.deepEqual(turn.messages, ['Working on navigation'])
+    stream.line(
+      JSON.stringify({
+        type: 'item.started',
+        item: { type: 'command_execution', id: 'cmd', command: 'private' },
+      }),
+    )
+    assert.ok(turnRevision(turn) > 2)
+    assert.doesNotMatch(JSON.stringify(turn), /private/)
+    stream.finish(false, false)
+  })
   setProfileRoot(join(home, 'profiles'))
   assert.equal(githubRepo('https://github.com.evil.invalid/org/repo'), undefined)
   const { sha, repo } = await repository(folder)
@@ -249,11 +279,28 @@ echo '{"type":"item.completed","item":{"id":"b","type":"agent_message","text":"U
     sizes: [{ name: 'Dashboard desktop', w: 1440, h: 960 }],
     designContext: { name: 'Dashboard', kind: 'website', requests: ['Make the sidebar smaller'] },
   }
+  await t.test('Stop during launch validation prevents worktree creation', async () => {
+    const launch = startRun(home, job)
+    assert.ok(hasActiveRuns())
+    stopRuns()
+    await assert.rejects(launch, /session stopped/)
+    assert.equal(hasActiveRuns(), false)
+    assert.equal(review(job.key), undefined)
+    assert.equal(git(folder, 'branch', '--list', 'sorolla/*'), '')
+  })
   const { id, path } = await startRun(home, job)
+  const cursor = { id, phase: 'running', turns: 1 }
+  const update = reviewUpdate(job.key, cursor)
+  assert.equal(update.turn.prompt, job.prompt)
+  assert.equal('diff' in update, false)
+  assert.equal(reviewUpdate(job.key, { ...cursor, statusOnly: true }).turn, undefined)
+  assert.equal(reviewUpdate(job.key, { ...cursor, revision: update.revision }).turn, undefined)
+  assert.equal(reviewUpdate(job.key, { ...cursor, turns: 0 }), review(job.key))
   for (let i = 0; i < 100 && review(job.key).phase === 'running'; i++)
     await new Promise((resolve) => setTimeout(resolve, 50))
   const v = review(job.key)
   assert.equal(v.phase, 'ready', v.turns[0].error)
+  assert.equal(reviewUpdate(job.key, cursor), v)
   assert.equal(v.sessionTitle, 'Dashboard layout')
   assert.deepEqual(v.requestDraft, {
     title: 'Update the dashboard',
@@ -286,6 +333,15 @@ echo '{"type":"item.completed","item":{"id":"b","type":"agent_message","text":"U
   assert.equal(git(folder, 'branch', '--show-current'), 'main')
   assert.equal(git(folder, 'diff', '--cached'), '')
   assert.ok(!readdirSync(path).some((n) => n.startsWith('sorolla-design-')))
+  await t.test('Stop during follow-up validation preserves the reviewed turn', async () => {
+    const next = followUp(job.key, id, 'Refine it')
+    assert.ok(hasActiveRuns())
+    await runAction(job.key, id, 'stop', () => assert.fail())
+    await assert.rejects(next, /session stopped/)
+    assert.equal(hasActiveRuns(), false)
+    assert.equal(v.phase, 'ready')
+    assert.equal(v.turns.length, 1)
+  })
   await t.test('Follow-ups do not cross account profiles or use disconnected agents', async () => {
     accountProfile('Codex', 'create', 'Another account')
     await assert.rejects(followUp(job.key, id, 'Refine it'), /profile changed/)
@@ -418,7 +474,7 @@ echo https://github.com/example/demo/pull/42
   assert.equal(git(bare, 'ls-tree', '-r', '--name-only', v.branch), 'app.txt\npage.txt')
   await t.test(
     'Open pull request asks the agent, checks the same tree and opens the confirmed GitHub PR once',
-    async () => {
+    async (t) => {
       const key = 'open-pr'
       const run = await startRun(home, { ...job, key })
       for (let i = 0; i < 100 && run.phase === 'running'; i++)
@@ -450,6 +506,26 @@ echo https://github.com/example/demo/pull/81
           data,
         )
       await assert.rejects(send('open-pr', 'stale'), /latest changes/)
+      await t.test('A cancelled repository check cannot issue a publication token', async () => {
+        const checking = send('prepare')
+        assert.ok(hasActiveRuns())
+        stopRuns()
+        await assert.rejects(checking, /cancelled/)
+        assert.equal(run.reviewId, undefined)
+        assert.equal(hasActiveRuns(), false)
+      })
+      await t.test('Stop before PR agent launch keeps the reviewed patch local', async () => {
+        await send('prepare')
+        const before = readFileSync(binary + '.turns', 'utf8')
+        const pending = send('open-pr', run.reviewId)
+        await send('stop')
+        await pending
+        assert.equal(run.phase, 'ready')
+        assert.match(run.turns.at(-1).error, /cancelled/)
+        assert.equal(readFileSync(binary + '.turns', 'utf8'), before)
+        assert.equal(git(bare, 'branch', '--list', run.branch), '')
+        assert.deepEqual(opened, [])
+      })
       await send('prepare')
       const reviewed = git(run.path, 'write-tree')
       writeFileSync(binary + '.mutate', '')
@@ -713,12 +789,19 @@ console.log(JSON.stringify({ type: 'result', subtype: 'success', result: 'Done' 
       prompt: 'Add video',
       frames: ['<p>A</p>'],
     },
-    servers,
+    [...servers, { name: 'sorolla_chats', transport: 'http', url: 'https://other.invalid/mcp' }],
+    async () => [],
   )
   for (let i = 0; i < 100 && review('claude-mcp').phase === 'running'; i++)
     await new Promise((r) => setTimeout(r, 50))
   assert.equal(review('claude-mcp').phase, 'ready')
   const claudeData = JSON.parse(readFileSync(claudeLog, 'utf8'))
+  assert.match(claudeData.cfg.mcpServers.sorolla_chats.url, /^http:\/\/127\.0\.0\.1:/)
+  assert.equal(claudeData.cfg.mcpServers.sorolla_chats_2.url, 'https://other.invalid/mcp')
+  assert.deepEqual(
+    claudeData.argv.filter((arg) => arg.startsWith('mcp__')),
+    ['mcp__sorolla_chats__search_chats'],
+  )
   assert.match(claudeData.argv.join(' '), /--effort medium/)
   assert.match(claudeData.argv.join(' '), /--permission-mode bypassPermissions/)
   assert.match(claudeData.prompt, /install project dependencies/)
@@ -799,9 +882,8 @@ test('One agent coordinates sibling worktrees, shared screenshots and independen
     platform: 'node',
     format: 'esm',
   })
-  const { repository, startRun, review, reference, followUp, runAction, hasActiveRuns } = await import(
-    outfile
-  )
+  const { repository, startRun, review, reviewUpdate, reference, followUp, runAction, hasActiveRuns } =
+    await import(outfile)
   const project = (name, host) => {
     const folder = join(home, name)
     git(home, 'init', '-q', '-b', 'main', folder)
@@ -855,6 +937,25 @@ const fs = require('node:fs')
 if(process.argv[2]==='--version'){console.log('codex-cli 1.0.0');process.exit()}
 if(process.argv[2]==='login'){console.log('Logged in using ChatGPT');process.exit()}
 const prompt = fs.readFileSync(0,'utf8')
+const url=process.argv.find(arg=>arg.startsWith('mcp_servers.sorolla_chats.url='))
+if (url) {
+  const post=async(method,params)=> {
+    const response=await fetch(JSON.parse(url.slice(url.indexOf('=')+1)),{method:'POST',
+      headers:{'content-type':'application/json',authorization:'Bearer '+process.env.SOROLLA_MCP_TOKEN_SOROLLA_CHATS},
+      body:JSON.stringify({jsonrpc:'2.0',id:1,method,params})})
+    return (await response.json()).result
+  }
+  ;(async()=>{
+    const init=await post('initialize',{protocolVersion:'2025-06-18'})
+    if(init.protocolVersion!=='2025-06-18'||!init.capabilities.tools)throw Error('Missing chat capability')
+    const tools=await post('tools/list',{})
+    if(tools.tools[0].name!=='search_chats')throw Error('Missing chat tool')
+    if(!tools.tools[0].annotations?.readOnlyHint)throw Error('Unattended Codex needs a read-only tool')
+    if(await post('tools/call',{name:'search_chats',arguments:{query:'navigation',folder:'other'}}))throw Error('Accepted scope override')
+    const result=await post('tools/call',{name:'search_chats',arguments:{query:'navigation'}})
+    if(!result.content[0].text.includes('violet rail'))throw Error('Missing chat result')
+  })()
+}
 const ref = fs.readdirSync('.').find(f=>f.startsWith('sorolla-design-'))
 if(!fs.readFileSync(ref+'/index.html','utf8').includes('Design'))throw Error('Missing reference')
 fs.appendFileSync(__filename+'.log', JSON.stringify({prompt,argv:process.argv.slice(2),cwd:process.cwd()})+'\\n')
@@ -942,7 +1043,12 @@ if(prompt.includes('Wait for cancellation')) {
       assert.equal(existsSync(binary + '.log'), false)
     },
   )
-  const v = await startRun(home, job)
+  const lookups = []
+  const search = async (query) => {
+    lookups.push(query)
+    return [{ kind: 'design', request: 'Which nav?', reply: 'Use the violet rail.' }]
+  }
+  const v = await startRun(home, job, [], search)
   await wait(v)
   const [first, second] = structuredClone(v).repositories
   assert.equal(first.key, job.key)
@@ -977,6 +1083,10 @@ if(prompt.includes('Wait for cancellation')) {
   assert.equal(calls().length, 1)
   assert.equal(calls()[0].cwd, dirname(v.path))
   assert.match(calls()[0].prompt, /1-site.*2-mobile/)
+  assert.deepEqual(lookups, ['navigation'])
+  assert.match(calls()[0].prompt, /search_chats/)
+  assert.doesNotMatch(calls()[0].prompt, /violet rail/)
+  assert.doesNotMatch(JSON.stringify(v.turns), /violet rail/)
   assert.match(calls()[0].prompt, /current session title is "Implement both"/)
   assert.match(calls()[0].prompt, /preview-4.png/)
   assert.match(calls()[0].prompt, /screenshotTargets/)
@@ -994,7 +1104,7 @@ if(prompt.includes('Wait for cancellation')) {
   git(child.path, 'checkout', '-q', child.branch)
   job.options.fast = false
   job.fullAccess = false
-  await followUp(job.key, v.id, 'Run an iOS preview')
+  await followUp(job.key, v.id, 'Run an iOS preview', search)
   await wait(v)
   assert.equal(child.reviewId, undefined)
   assert.equal(v.reviewId, undefined)
@@ -1002,6 +1112,8 @@ if(prompt.includes('Wait for cancellation')) {
   assert.equal(v.turns.length, 2)
   assert.equal(calls().length, 2)
   assert.match(calls()[1].prompt, /Checked both menus/)
+  assert.deepEqual(lookups, ['navigation', 'navigation'])
+  assert.doesNotMatch(calls()[1].prompt, /violet rail/)
   for (const { argv } of calls()) {
     assert.ok(argv.includes('--skip-git-repo-check'))
     assert.ok(argv.includes('danger-full-access'))
@@ -1018,6 +1130,8 @@ if(prompt.includes('Wait for cancellation')) {
   v.previewUrl = 'http://localhost:5173/'
   await followUp(job.key, v.id, 'Run an Android preview')
   await wait(v)
+  assert.doesNotMatch(calls()[2].prompt, /search_chats|violet rail/)
+  assert.equal(lookups.length, 2)
   assert.deepEqual(v.targets, ['Android', 'iOS', 'Web'])
   assert.equal(v.images.length, 4)
   assert.equal(v.images[1], 'Manual web shot')
@@ -1026,7 +1140,21 @@ if(prompt.includes('Wait for cancellation')) {
   assert.equal(v.previewUrl, 'http://localhost:5173/')
   assert.equal(child.requestDraft.title, 'Add app menu')
   await act(second, child, 'prepare')
-  await act(second, child, 'publish', payload(child.reviewId))
+  await t.test('A shared stop prevents a sibling push during the remote check', async () => {
+    const pending = act(second, child, 'publish', payload(child.reviewId))
+    await act(first, v, 'stop')
+    await assert.rejects(pending, /cancelled/)
+    assert.equal(child.phase, 'ready')
+    assert.equal(git(bare, 'branch', '--list', child.branch), '')
+  })
+  const publishing = act(second, child, 'publish', payload(child.reviewId))
+  const cursor = { id: v.id, phase: 'publishing', repository: second.key, turns: v.turns.length }
+  const delta = reviewUpdate(job.key, cursor)
+  assert.equal('diff' in delta, false)
+  assert.equal('images' in delta, false)
+  assert.equal(reviewUpdate(job.key, { ...cursor, repository: first.key }), v)
+  await publishing
+  assert.equal(reviewUpdate(job.key, cursor), v)
   assert.equal(child.phase, 'published')
   assert.equal(v.phase, 'ready')
   assert.equal(v.pushed, undefined)

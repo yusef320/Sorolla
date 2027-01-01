@@ -11,7 +11,8 @@ async function begin({ page, click }) {
       installedAgents: async () => ['Codex'],
       implementationFolder: async () => '/web',
       implementationRepo: async () => ({ root: '/web', base: 'main', sha: '12345678' }),
-      startImplementation: async ({ key, agent, model, prompt, sizes, frames }) => {
+      startImplementation: async ({ key, agent, model, prompt, sizes, frames, chatScope }) => {
+        window.scopes = [chatScope]
         window.studio.implementationReference = async (_key, _id, index) => frames[index]
         window.run = {
           key,
@@ -33,11 +34,12 @@ async function begin({ page, click }) {
         return snapshot()
       },
       implementationReview: async () => snapshot(),
-      implementationAction: async (key, id, action, prompt) => {
+      implementationAction: async (key, id, action, prompt, chatScope) => {
         const run = window.run
         if (key !== run.key || id !== run.id) throw Error('Wrong session')
         if (action === 'stop') run.phase = 'stopped'
         else if (action === 'follow-up') {
+          window.scopes.push(chatScope)
           window.attempts.push(prompt)
           if (run.phase === 'running') throw Error('Already running')
           if (window.reject) throw Error('Agent unavailable')
@@ -68,6 +70,55 @@ async function begin({ page, click }) {
     queue: page.getByLabel('Message queue'),
   }
 }
+
+test('Coding launch, queued delivery and direct follow-ups offer on-demand search in the original folder', async () => {
+  await withStudio(async (studio) => {
+    const { page, saved } = studio
+    const { state, w, c } = await saved()
+    w.chats.push({
+      ...c,
+      id: 'sibling',
+      name: 'Layout',
+      messages: [
+        { role: 'user', text: 'Forma navigation sizing?' },
+        { role: 'assistant', text: 'Use a 36px toolbar.' },
+        { role: 'user', text: 'Checkout.tsx hover state?' },
+        { role: 'assistant', text: 'Highlight with mint.' },
+      ],
+    })
+    await page.evaluate((s) => window.studio.save(JSON.stringify(s)), state)
+    await page.reload()
+    const { send, finish, wait } = await begin(studio)
+    await send('Match the Checkout.tsx hover')
+    await finish()
+    await wait(1)
+    await page.getByTitle('Stop agent', { exact: true }).waitFor()
+    await finish()
+    await page.locator('[data-phase=ready]').waitFor()
+    await send('Use the navigation sizing')
+    await wait(2)
+    assert.deepEqual(await page.evaluate(() => window.scopes), [w.id, w.id, w.id])
+    const [hover, sizing, missing] = await page.evaluate(() => {
+      const [folder] = window.scopes
+      const search = window.studio.fixture.searchChats
+      return [
+        search(folder, window.run.key, 'Checkout.tsx'),
+        search(folder, window.run.key, 'navigation sizing'),
+        search('wrong-folder', window.run.key, 'navigation'),
+      ]
+    })
+    assert.deepEqual(
+      hover.map((e) => e.reply),
+      ['Highlight with mint.'],
+    )
+    assert.deepEqual(
+      sizing.map((e) => e.reply),
+      ['Use a 36px toolbar.'],
+    )
+    assert.deepEqual(missing, [])
+    assert.doesNotMatch(JSON.stringify((await saved()).c), /Highlight with mint|36px toolbar/)
+  })
+})
 
 test('Coding follow-ups keep order and a newer draft, even when another tab is open', async () => {
   await withStudio(async (studio) => {

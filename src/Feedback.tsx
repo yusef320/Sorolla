@@ -287,6 +287,15 @@ export function Feedback({
                         </small>
                       )}
                     </Btn>
+                    {status && <small className="review-state">{status}</small>}
+                    <div className="row">
+                      <Btn title="Locate element" onClick={() => jump(p.frame, p.target)}>
+                        <Locate />
+                      </Btn>
+                      <Btn title="Resolve comment" onClick={() => resolve(p.frame, p.id)}>
+                        <CheckCircle2 />
+                      </Btn>
+                    </div>
                     <input
                       type="checkbox"
                       id={'select-pin-' + p.id}
@@ -300,32 +309,19 @@ export function Feedback({
                   <label htmlFor={'select-pin-' + p.id} className="review-text">
                     {p.body}
                   </label>
-                  {status ? (
-                    <small className="reply-status">{status}</small>
-                  ) : (
-                    last &&
-                    answered(p) && (
-                      <Btn
-                        className="reply-preview"
-                        title={'View reply to comment ' + (i + 1)}
-                        onClick={() => jump(p.frame, p.target, p.id)}
-                      >
-                        <Mark name={last.provider} />
-                        <span>
-                          <strong>{modelLabel(last.model) || last.provider} · Answered</strong>
-                          <span>{last.answer}</span>
-                        </span>
-                      </Btn>
-                    )
+                  {!status && last && answered(p) && (
+                    <Btn
+                      className="reply-preview"
+                      title={'View reply to comment ' + (i + 1)}
+                      onClick={() => jump(p.frame, p.target, p.id)}
+                    >
+                      <Mark name={last.provider} />
+                      <span>
+                        <strong>{modelLabel(last.model) || last.provider} · Answered</strong>
+                        <span>{last.answer}</span>
+                      </span>
+                    </Btn>
                   )}
-                  <div className="row">
-                    <Btn title="Locate element" onClick={() => jump(p.frame, p.target)}>
-                      <Locate /> Locate
-                    </Btn>
-                    <Btn title="Resolve comment" onClick={() => resolve(p.frame, p.id)}>
-                      <CheckCircle2 /> Resolve
-                    </Btn>
-                  </div>
                 </article>
               )
             })}

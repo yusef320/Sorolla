@@ -97,7 +97,8 @@ interface Window {
         }
       | undefined
     >
-    importFile(type: string): Promise<{ name: string; data: string } | undefined>
+    importFile(type: 'image'): Promise<{ name: string; data: string } | undefined>
+    importFile(type: 'html'): Promise<{ name: string; data: Uint8Array<ArrayBuffer> } | undefined>
     installedAgents(): Promise<ReturnType<typeof import('../desktop/implementation').installedAgents>>
     implementationRepo(
       folder: string,
@@ -115,16 +116,27 @@ interface Window {
       target?: import('../desktop/worktree').Target,
     ): Promise<{ id: string; name: string }[]>
     implementationReview(key: string): Promise<import('../desktop/worktree').Review | undefined>
+    implementationReview(
+      key: string,
+      cursor: import('./review-progress').ReviewCursor,
+    ): Promise<ReturnType<typeof import('../desktop/worktree').reviewUpdate>>
+    onChatSearch(
+      cb: (folder: string, key: string, query: string) => import('./related-chats').ChatExcerpt[],
+    ): () => void
     implementationAction(
       key: string,
       id: string,
       action: string,
       address?: string,
+      chatScope?: string,
     ): Promise<import('../desktop/worktree').Review>
     implementationFolder(key: string): Promise<string | undefined>
     implement(job: import('../desktop/implementation').Implementation, key: string): Promise<void>
     exportFile(job: unknown): Promise<string | undefined>
-    providers(details?: boolean): Promise<Record<string, import('./provider-options').ProviderStatus>>
+    providers(
+      details?: boolean,
+      limits?: import('./provider-options').Subscription[],
+    ): Promise<Record<string, import('./provider-options').ProviderStatus>>
     key(value: string): Promise<void>
     pdfText(bytes: Uint8Array): Promise<string>
     dictate(id: string, file: boolean, locale?: string): Promise<string>

@@ -1,11 +1,12 @@
-import { useEffect, useSyncExternalStore } from 'react'
-import { providerNames, type Provider } from './provider-options'
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { providerNames, subscriptions, type Provider } from './provider-options'
 
 type Status = Awaited<ReturnType<typeof window.studio.providers>>
 // One renderer-session snapshot for the composer, Settings and AI limits.
 // Never persist account metadata, submitted credentials, or raw IPC errors.
 type Snapshot = { info: Status; pending: boolean; error: string }
 let snapshot: Snapshot = { info: {}, pending: false, error: '' }
+const refreshInterval = 120_000
 const listeners = new Set<() => void>()
 let expires = 0,
   detailsUntil = 0,
@@ -55,20 +56,23 @@ function publicStatus(input: Status) {
   }
   return info
 }
+function refreshAt(info: Status) {
+  const now = Date.now()
+  let validUntil = now + refreshInterval
+  for (const route of Object.values(info)) {
+    for (const quota of route.quota ?? [])
+      if (quota.resetAt && quota.resetAt > now) validUntil = Math.min(validUntil, quota.resetAt)
+  }
+  return validUntil
+}
 function receive(event: Event) {
   const input = (event as CustomEvent<Status>).detail
   if (!input || typeof input !== 'object') return
   const summary = 'summaryOnly' in event && event.summaryOnly
   const info = publicStatus(input)
-  const now = Date.now()
-  let validUntil = now + 120_000
-  for (const route of Object.values(info)) {
-    for (const quota of route.quota ?? [])
-      if (quota.resetAt && quota.resetAt > now) validUntil = Math.min(validUntil, quota.resetAt)
-  }
   if (signingIn && info[signingIn.provider]?.available) signingIn = undefined
-  expires = now + 120_000
-  detailsUntil = summary ? 0 : validUntil
+  expires = Date.now() + refreshInterval
+  detailsUntil = summary ? 0 : refreshAt(info)
   // A full external snapshot also supersedes any older, outstanding summary.
   if (!summary || !request?.details) {
     sequence++
@@ -166,5 +170,106 @@ export function useProviderInfo(details = false) {
   useEffect(() => {
     void check(details)
   }, [details])
-  return { ...state, refresh: () => check(details, true) }
+  return useMemo(() => ({ ...state, refresh: () => check(details, true) }), [state, details])
+}
+
+// Reopening the sidebar may reuse readings only for the same provider snapshot.
+const sidebarLimits = new WeakMap<Status, Snapshot & { due: number }>()
+
+// Poll only the mounted sidebar. Usage failures must never disable the
+// composer or disrupt coding sessions, so keep these readings local.
+export function useUsageLimits() {
+  const state = useProviderInfo(true)
+  const [reading, setReading] = useState<Snapshot & { source: typeof state }>()
+  const manual = useRef<() => void>(undefined)
+  useEffect(() => {
+    if (state.pending || request) return
+    const cached = sidebarLimits.get(state.info)
+    let info = cached?.info ?? state.info
+    // A transient CLI failure can report "unavailable". Keep retrying any
+    // subscription still connected in the authoritative account snapshot.
+    const active = () =>
+      subscriptions.filter((name) => info[name]?.available || state.info[name]?.available)
+    let due = cached?.due ?? (state.error ? refreshAt(info) : detailsUntil)
+    let timer: ReturnType<typeof setTimeout>
+    let checking = false,
+      disposed = false
+
+    function schedule() {
+      clearTimeout(timer)
+      if (disposed || checking || document.hidden || !active().length) return
+      const delay = due - Date.now()
+      if (delay <= 0) void refresh()
+      else timer = setTimeout(() => void refresh(), delay)
+    }
+    async function refresh(discover = false) {
+      if (disposed || checking || document.hidden) return
+      clearTimeout(timer)
+      checking = true
+      // Manual refresh also discovers newly connected subscriptions. Neither
+      // path should publish a connection error or block a running chat.
+      const names = discover ? subscriptions : active()
+      setReading({ source: state, info, pending: true, error: '' })
+      let failed = false
+      try {
+        const result = publicStatus(await window.studio.providers(true, names))
+        if (disposed) return
+        info = { ...info }
+        for (const name of names) {
+          const previous = info[name]
+          const next = result[name]
+          if (!next) {
+            if (previous?.available) failed = true
+            continue
+          }
+          const account = state.info[name]
+          if (
+            account?.available &&
+            (account.activeProfile !== next.activeProfile ||
+              (account.identity && next.identity && account.identity !== next.identity))
+          ) {
+            info[name] = { ...account, quota: undefined }
+            failed = true
+            continue
+          }
+          if (
+            next.available &&
+            !next.quota?.length &&
+            previous?.quota?.length &&
+            previous.activeProfile === next.activeProfile &&
+            previous.identity === next.identity
+          ) {
+            failed = true
+            continue
+          }
+          info[name] = next
+        }
+      } catch {
+        failed = true
+      }
+      if (disposed) return
+      checking = false
+      due = refreshAt(info)
+      const completed = {
+        info,
+        pending: false,
+        error: failed ? 'Couldn’t refresh all limits.' : '',
+        due,
+      }
+      sidebarLimits.set(state.info, completed)
+      setReading({ source: state, ...completed })
+      schedule()
+    }
+    manual.current = () => void refresh(true)
+    schedule()
+    document.addEventListener('visibilitychange', schedule)
+    return () => {
+      disposed = true
+      manual.current = undefined
+      clearTimeout(timer)
+      document.removeEventListener('visibilitychange', schedule)
+    }
+  }, [state])
+  const latest = reading?.source === state ? reading : (sidebarLimits.get(state.info) ?? state)
+  return { ...latest, pending: state.pending || latest.pending, refresh: () => manual.current?.() }
 }

@@ -15,6 +15,19 @@ app
       done({ cancel: !/^(?:file|data|about):/.test(request.url) })
     })
     await w.loadFile(join(__dirname, 'fixture.html'))
+    const cache = await w.webContents.executeJavaScript(`(async () => {
+      const board = { html: '<body data-s="page"><img data-s="photo" src="@asset(photo)"></body>' }
+      const asset = { id: 'photo', data: 'data:image/png;base64,AAAA' }
+      const assets = Object.freeze([asset])
+      const before = renderHTML(board, assets)
+      asset.id = 'moved'
+      const [after] = await renderFrames([board], assets)
+      const stopped = await renderFrames([board], assets, AbortSignal.abort()).then(() => false, (err) => err.name)
+      return { before, after, stopped }
+    })()`)
+    assert.match(cache.before, /base64,AAAA/)
+    assert.doesNotMatch(cache.after, /base64,AAAA/)
+    assert.equal(cache.stopped, 'AbortError')
     const job = async (kind: string, format: ExportJob['format'], demo = false): Promise<ExportJob> => ({
       frames: await w.webContents.executeJavaScript(`framesFor('${kind}', ${demo})`),
       format,
@@ -112,6 +125,39 @@ app
         .every((v) => v === 255),
     )
     const proto = await job('prototype', 'zip')
+    // Archive chunks can split emoji halfway through their surrogate pair.
+    // Check both the in-memory API and the native, streamed save path.
+    const source = 'x'.repeat(16383) + '🎨' + 'y'.repeat(30000)
+    const plain = { ...proto, frames: [{ ...proto.frames[0], html: source }] }
+    const aborted = AbortSignal.abort()
+    await assert.rejects(renderExport(plain, undefined, aborted), { name: 'AbortError' })
+    const stop = new AbortController()
+    await assert.rejects(
+      renderExport(plain, () => stop.abort(), stop.signal),
+      { name: 'AbortError' },
+    )
+    const savedZip = join(__dirname, 'bundle.zip')
+    dialog.showSaveDialog = async () => ({ canceled: false, filePath: savedZip })
+    assert.equal(await exportFile(w, plain), savedZip)
+    for (const archive of [await renderExport(plain), readFileSync(savedZip)]) {
+      const result = await JSZip.loadAsync(archive, { checkCRC32: true })
+      assert.equal(await result.file('index.html')!.async('string'), source)
+    }
+    // Replacing a destination during compression must not overwrite that edit.
+    w.setProgressBar = (value) => {
+      if (value > 0) writeFileSync(savedZip, 'Changed externally')
+    }
+    await assert.rejects(exportFile(w, plain), /destination changed/)
+    assert.equal(readFileSync(savedZip, 'utf8'), 'Changed externally')
+    const closing = new BrowserWindow({ show: false })
+    closing.setProgressBar = (value) => {
+      if (value > 0) closing.destroy()
+    }
+    await assert.rejects(exportFile(closing, plain), { name: 'AbortError' })
+    assert.ok(closing.isDestroyed())
+    assert.equal(readFileSync(savedZip, 'utf8'), 'Changed externally')
+    assert.ok(!readdirSync(__dirname).some((file) => file.startsWith('.sorolla-')))
+    w.setProgressBar = progress
     const files = await JSZip.loadAsync(await renderExport(proto))
     for (const filename of ['index.html', 'screen-2.html']) {
       writeFileSync(join(__dirname, filename), await files.file(filename)!.async('string'))

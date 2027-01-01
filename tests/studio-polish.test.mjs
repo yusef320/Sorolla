@@ -52,7 +52,14 @@ test('Launch painting fills the window until the library opens and never hides a
       assert.ok(Math.abs(box.x + box.width / 2 - width / 2) < 1)
       assert.ok(Math.abs(box.y + box.height / 2 - height / 2) < 1)
       assert.ok(
-        await opening.evaluate((el) => getComputedStyle(el).backgroundImage.startsWith('url("data:image/')),
+        await opening.evaluate(async (el) => {
+          const image = new Image()
+          image.src = new URL('Sorolla-coast.jpg', location.href).href
+          await image.decode()
+          return (
+            image.naturalWidth > 0 && getComputedStyle(el).backgroundImage === 'url("' + image.src + '")'
+          )
+        }),
       )
       assert.equal(await opening.evaluate((el) => el.getAnimations({ subtree: true }).length), 0)
       await shot(colorScheme === 'light' ? 'launch' : 'launch-dark', opening)
@@ -530,12 +537,29 @@ test('Chat changes expand into synchronized panes and return to the design', asy
         role: 'assistant',
         text: 'Updated',
         applied: true,
-        proposals: [{ frame: frame.id, name: frame.name, before, after: frame.html }],
+        proposals: d.frames.map((f) => ({ frame: f.id, name: f.name, before, after: f.html })),
       },
     ]
     await page.evaluate((state) => window.studio.save(JSON.stringify(state)), state)
     await page.reload()
-    await page.locator('.cp-changes summary').first().click()
+    const card = page.locator('.cp-changes')
+    await card.getByText(d.frames.length + ' slides updated').waitFor()
+    const summaries = card.locator('summary')
+    assert.equal(await summaries.count(), 3)
+    await click('Show all changes', card)
+    assert.equal(await summaries.count(), d.frames.length)
+    await summaries.last().click()
+    await card.getByTitle('Compare at full size').waitFor()
+    await click('Show fewer changes', card)
+    assert.equal(await card.locator('iframe').count(), 0)
+    await click('Undo changes', card)
+    assert.ok((await saved()).d.frames.every((f) => f.html === before))
+    await click('Redo changes', card)
+    assert.deepEqual(
+      (await saved()).d.frames.map((f) => f.html),
+      d.frames.map((f) => f.html),
+    )
+    await summaries.first().click()
     const preview = page.getByTitle('Compare at full size')
     for (const width of [300, 520]) {
       await page.getByRole('separator', { name: 'Resize chat' }).press(width === 300 ? 'Home' : 'End')
@@ -952,6 +976,12 @@ test('Git implementation keeps the branch, preview and publication review togeth
         implementationReview: async () => window.run,
         implementationReference: async (key, id, index) => window.run.frames[index],
         implementationAction: async (key, id, action, prompt) => {
+          if (action === 'stop') {
+            window.finishCheck()
+            return window.run
+          }
+          if (action === 'prepare' && window.pauseCheck)
+            await new Promise((resolve) => (window.finishCheck = resolve))
           if (action === 'prepare')
             return window.offline
               ? { ...window.run, cli: 'ready', remoteError: 'Could not reach GitHub.' }
@@ -1043,13 +1073,26 @@ test('Git implementation keeps the branch, preview and publication review togeth
     await page.getByText('2 / 6', { exact: true }).waitFor()
     assert.equal((await saved()).c.name, 'Responsive product gallery')
     await click('Review changes')
+    await page.evaluate(() => {
+      window.pauseCheck = true
+    })
     await click('Open pull request')
+    await page.getByTitle('Stop publication').waitFor()
+    await click('Back to design chat')
+    await click('Coding · Responsive product gallery')
+    await page.getByTitle('Stop publication').waitFor()
+    await page.evaluate(() => window.finishCheck())
     const firstTitle = page.getByLabel('Pull request title')
     const firstBody = page.getByLabel('Pull request description')
     assert.equal(await firstTitle.inputValue(), 'Build a responsive gallery')
     assert.equal(await firstBody.inputValue(), 'The gallery adapts to narrow screens.')
     await firstTitle.fill('My reviewed title')
+    await click('Recheck GitHub sign-in')
+    await click('Stop publication')
+    await page.getByText('Publication cancelled.', { exact: true }).waitFor()
+    assert.ok(await page.getByTitle('Push branch', { exact: true }).isDisabled())
     await page.evaluate(() => {
+      window.pauseCheck = false
       window.offline = true
     })
     await click('Recheck GitHub sign-in')
@@ -1135,7 +1178,11 @@ test('Git implementation keeps the branch, preview and publication review togeth
     await page.locator('.coding-tab.chosen').waitFor()
     await page.locator('.cp-chat .cp-feed').waitFor()
     assert.equal(await page.getByLabel('Follow up with agent').inputValue(), 'Keep this draft')
-    await click('Review changes')
+    await page
+      .getByRole('group', { name: 'Review views' })
+      .getByRole('button', { name: /Changes/, pressed: true })
+      .waitFor()
+    assert.equal(await page.getByLabel('Pull request title').count(), 0)
     await page.getByLabel('GitHub or GitLab repository URL').fill('https://github.com/example/demo')
     await click('Add origin')
     await click('Open pull request')
@@ -1657,6 +1704,8 @@ test('Agent preview actions from another repository use the shared session and t
   await withStudio(async (fixture) => {
     const { page, click } = fixture
     await previewRun(fixture, 'Web', 'multi')
+    await click('Preview iOS')
+    await click('Preview Web')
     await click('Review mobile', page.locator('.coding-repos'))
     await page.locator('.impl-repo').getByText('example/mobile').waitFor()
     const source = page.locator('.impl-source-label')
@@ -1671,6 +1720,18 @@ test('Agent preview actions from another repository use the shared session and t
     await page.locator('.impl-repo').getByText('example/mobile').waitFor()
     await page.mouse.move(2, 2)
     await page.screenshot({ path: 'output/coding-multi-preview.png' })
+    await click('Review web', page.locator('.coding-repos'))
+    const web = (index) => page.getByRole('button', { name: 'Agent · Web, screenshot ' + index })
+    await web(2).waitFor()
+    assert.equal(await web(2).getAttribute('aria-pressed'), 'true')
+    await click('Capture screenshot')
+    await web(3).click()
+    await click('Review mobile', page.locator('.coding-repos'))
+    await source.filter({ hasText: 'Manual · iOS' }).waitFor()
+    await click('Review web', page.locator('.coding-repos'))
+    await page.locator('.impl-repo').getByText('example/demo').waitFor()
+    assert.equal(await web(3).getAttribute('aria-pressed'), 'true')
+    await click('Review mobile', page.locator('.coding-repos'))
     await click('Run iOS')
     await page.getByText('Ran the requested previews.', { exact: true }).waitFor()
     const prompt = await page.evaluate(() => window.run.turns.at(-1).prompt)

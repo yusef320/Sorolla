@@ -34,9 +34,15 @@ export async function readFolder(list: File[]): Promise<ImportSource> {
   let total = 0
   let name = ''
   for (const file of list) {
-    const path = (file as File & { relative?: string }).relative || file.webkitRelativePath || file.name
+    const path = (
+      (file as File & { relative?: string }).relative ||
+      file.webkitRelativePath ||
+      file.name
+    ).normalize()
     const parts = path.split('/')
     if (parts.some((part) => skip.test(part))) continue
+    if (files.has(path))
+      throw Error('Two files have the same path. Rename one or drop their parent folder.')
     if ((total += file.size) > 64 * 1024 * 1024 || files.size >= 512) throw Error(tooMany)
     if (parts.length > 1) name ||= parts[0]
     files.set(path, new Uint8Array(await file.arrayBuffer()))

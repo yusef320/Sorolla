@@ -127,7 +127,7 @@ test('Provider contracts using isolated CLI and fetch fixtures', async (t) => {
  else if(args.includes('status'))console.error(mode==='api'?'Logged in using an API key':'Logged in using ChatGPT')
  else if(args.includes('--status'))console.log(mode==='api'?'Signed in via API key':mode==='unsafe'?'Warning: foo@example.invalid (Google OAuth).':named?'Signed in as team@example.invalid (Google OAuth).':'Signed in as test@example.invalid (Google OAuth).')
  else if(args[0]==='models')console.log(named ? 'gemini-4-neon-medium Gemini' : 'gemini-4-neon-high  Gemini Neon\\nthird-party-id  Something else')
- else if(args[0]==='usage')emit({status:'SUCCESS',command:{data:{groups:[{name:'Gemini Models',buckets:[{window:'weekly',remaining_fraction:named ? 0.22 : 0.68}]}]}}})
+ else if(args[0]==='usage')emit({status:'SUCCESS',command:{data:{groups:[{name:'Gemini Models',buckets:[{window:'weekly',remaining_fraction:named ? 0.22 : 0.68,reset_time:named ? new Date(Date.now()+30000).toISOString() : undefined}]}]}}})
  else if(mode==='throttle')emit({type:'turn.failed',error:{message:'429 Too many requests'}})
  else if(mode==='tool-limit'||(mode==='plan-limit'&&!process.env.CLAUDE_CONFIG_DIR.includes('profiles'))){
    if(mode==='tool-limit')emit({type:'assistant',message:{content:[{type:'tool_use',name:'Agent'}]}})
@@ -236,6 +236,7 @@ test('Provider contracts using isolated CLI and fetch fixtures', async (t) => {
   const {
     ask,
     providerStatus,
+    subscriptionLimits,
     accountProfile,
     setProfileRoot,
     profileEnv,
@@ -513,26 +514,45 @@ test('Provider contracts using isolated CLI and fetch fixtures', async (t) => {
     assert.deepEqual(p.Gemini.models, ['gemini-4-neon-high', 'third-party-id'])
     assert.ok(!JSON.stringify(p).includes('test@example.invalid'))
   })
-  await t.test('Antigravity models, usage, status and requests all follow the active account', async () => {
-    setProfileRoot(join(dir, 'profiles'))
-    accountProfile('Gemini', 'create', 'Team')
-    const start = calls().length
-    const home = profileEnv('Gemini').HOME
-    const status = await providerStatus(false)
-    for (const name of ['Codex', 'Claude', 'Gemini', 'Copilot', 'OpenCode', 'Vibe'])
-      assert.equal(status[name].profiles[0].name, 'Default')
-    assert.equal(status.Gemini.profiles[1].name, 'Team')
-    assert.equal(status.Gemini.quota[0].remaining, 22)
-    assert.deepEqual(status.Gemini.models, ['gemini-4-neon-medium'])
-    await assert.rejects(ask('Gemini', prompt, '', signal, 'third-party-id'), /unavailable/)
-    assert.equal(await ask('Gemini', prompt, '', signal), 'Answer')
-    const requests = calls()
-      .slice(start)
-      .filter((entry) => entry.name === 'Gemini')
-    assert.ok(requests.every((entry) => entry.named && entry.home === home))
-    accountProfile('Gemini', 'select', '')
-    assert.equal((await providerStatus(false)).Gemini.quota[0].remaining, 68)
-  })
+  await t.test(
+    'Antigravity models, usage, status and requests all follow the active account',
+    async (t) => {
+      setProfileRoot(join(dir, 'profiles'))
+      accountProfile('Gemini', 'create', 'Team')
+      const start = calls().length
+      const home = profileEnv('Gemini').HOME
+      const status = await providerStatus(false)
+      for (const name of ['Codex', 'Claude', 'Gemini', 'Copilot', 'OpenCode', 'Vibe'])
+        assert.equal(status[name].profiles[0].name, 'Default')
+      assert.equal(status.Gemini.profiles[1].name, 'Team')
+      assert.equal(status.Gemini.quota[0].remaining, 22)
+      const limits = await subscriptionLimits(['Gemini', 'Gemini', 'Gemini API', 'OpenCode'])
+      assert.deepEqual(Object.keys(limits), ['Gemini'])
+      assert.equal(limits.Gemini.activeProfile, status.Gemini.activeProfile)
+      assert.deepEqual(limits.Gemini.quota, status.Gemini.quota)
+      const usageCalls = () =>
+        calls()
+          .slice(start)
+          .filter((entry) => entry.args[0] === 'usage').length
+      assert.equal(usageCalls(), 1)
+      const clock = t.mock.method(Date, 'now', () => limits.Gemini.quota[0].resetAt)
+      try {
+        await subscriptionLimits(['Gemini'])
+        assert.equal(usageCalls(), 2, 'The first read at reset must bypass the catalog cache')
+      } finally {
+        clock.mock.restore()
+      }
+      assert.deepEqual(status.Gemini.models, ['gemini-4-neon-medium'])
+      await assert.rejects(ask('Gemini', prompt, '', signal, 'third-party-id'), /unavailable/)
+      assert.equal(await ask('Gemini', prompt, '', signal), 'Answer')
+      const requests = calls()
+        .slice(start)
+        .filter((entry) => entry.name === 'Gemini')
+      assert.ok(requests.every((entry) => entry.named && entry.home === home))
+      accountProfile('Gemini', 'select', '')
+      assert.equal((await providerStatus(false)).Gemini.quota[0].remaining, 68)
+    },
+  )
   await t.test(
     'Settings account identities follow each profile without persisting or switching them',
     async () => {

@@ -2,7 +2,8 @@ import { build } from 'esbuild'
 
 // A new library is empty. Suites that need work to edit start from the sample
 // deck, built in the page by the app's own templates.
-export async function fixtures(library = 'forma') {
+let templates
+async function compileTemplates() {
   const { outputFiles } = await build({
     stdin: {
       contents: `
@@ -44,19 +45,39 @@ export async function fixtures(library = 'forma') {
     globalName: 'fixtures',
     loader: { '.jpg': 'dataurl', '.woff2': 'dataurl', '.png': 'dataurl', '.svg': 'dataurl' },
   })
+  return outputFiles[0].text
+}
+
+export async function fixtures(library = 'forma') {
   return (
     'if (window === window.top) { ' +
-    outputFiles[0].text +
+    (await (templates ??= compileTemplates())) +
     '\nwindow.fixtures = { ...fixtures, library: ' +
     (library === 'forma' ? 'fixtures.forma' : 'undefined') +
     ' } }'
   )
 }
 
+// Observe real autosaves, including debounced drafts. Forcing a save here
+// would hide a broken timer or a write that never reached the bridge.
+export async function waitForSaved(page) {
+  try {
+    await page.waitForFunction(() => window.studio.fixture?.isSaved?.())
+  } catch (error) {
+    const failure = await page.evaluate(() => window.studio.fixture?.saveError?.()).catch(() => '')
+    if (failure) throw Error(failure, { cause: error })
+    throw error
+  }
+}
+
 async function change(page, run, args) {
-  await page.evaluate(await fixtures())
-  // Let a debounced draft reach the library before replacing it.
-  await page.waitForTimeout(400)
+  // Headless checks already install the templates and store probe on every
+  // navigation. Native desktop fixtures use the unmodified production bundle.
+  if (await page.evaluate(() => !!window.studio.fixture?.isSaved)) await waitForSaved(page)
+  else {
+    await page.evaluate(await fixtures())
+    await page.waitForTimeout(400)
+  }
   await page.evaluate(run, args)
   await page.reload()
   await page.locator('.board iframe, main.mq-video-stage').first().waitFor({ state: 'attached' })

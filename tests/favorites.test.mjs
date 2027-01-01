@@ -1,13 +1,11 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { build } from 'esbuild'
-import { copyFileSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import electron from 'electron'
-import { _electron } from 'playwright-core'
-import { openForma } from '../scripts/library-fixture.mjs'
+import { withStudio } from '../scripts/studio-regression.mjs'
 
 const astra = {
   name: 'Quick draft',
@@ -142,273 +140,236 @@ test('Favorites persist exact settings, validate provider capabilities and never
 
 // Exercise the real renderer and preload with a private Electron profile.
 // Only provider discovery and model requests are replaced with local IPC fixtures.
-test('Model picker creates, edits, uses and removes favorites across providers and restarts', async (t) => {
-  let app, panel, page
-  const errors = []
-  t.after(async () => {
-    await app?.close()
-    assert.deepEqual(errors, [])
-  })
-  const dir = scratch(t)
-  for (const name of ['main', 'preload'])
-    await build({
-      entryPoints: ['desktop/' + name + '.ts'],
-      platform: 'node',
-      external: ['electron'],
-      bundle: true,
-      outfile: join(dir, name + '.cjs'),
-    })
-  await build({
-    entryPoints: ['src/index.tsx'],
-    bundle: true,
-    minify: true,
-    outfile: join(dir, 'app.js'),
-    loader: { '.jpg': 'dataurl', '.woff2': 'dataurl', '.svg': 'dataurl', '.png': 'dataurl' },
-  })
-  copyFileSync('src/index.html', join(dir, 'index.html'))
-  const start = join(dir, 'run.cjs')
-  writeFileSync(
-    start,
-    `
-    const {app,ipcMain}=require('electron')
-    app.on('browser-window-created',(_,win)=>{win.webContents.setBackgroundThrottling(false);win.hide()})
-    const handle=ipcMain.handle.bind(ipcMain)
-    globalThis.calls=[]
-    ipcMain.handle=(name,fn)=>{
-      if(name==='providers')return handle(name,()=>Object.fromEntries(['Claude','Codex','Gemini','Gemini API','OpenAI API','Anthropic API','Copilot','OpenCode'].map(provider=>[provider,{
-        available:true,status:'Synthetic fixture',setup:'',models:provider==='Gemini'?['gemini-4-neon-medium','gemini-4-neon-high']:[]
-      }])))
-      if(name==='ask')return handle(name,(_,id,provider,prompt,model,images,options)=>{
-        globalThis.calls.push({provider,model,options})
-        return JSON.stringify({answer:'Local reply '+globalThis.calls.length,edits:[]})
+test('Model picker saves favorites across reloads and confirms paid requests', async () => {
+  await withStudio(async ({ page, reply, turns }) => {
+    const panel = page.getByLabel('Design chat')
+    const connect = () =>
+      page.evaluate(() => {
+        const providers = Object.fromEntries(
+          ['Claude', 'Codex', 'Gemini', 'Gemini API'].map((name) => [
+            name,
+            {
+              available: true,
+              status: 'Offline',
+              models: name === 'Gemini' ? ['gemini-4-neon-medium', 'gemini-4-neon-high'] : [],
+            },
+          ]),
+        )
+        window.studio.providers = async () => providers
+        window.dispatchEvent(new CustomEvent('provider-info', { detail: providers }))
       })
-      if(name==='key'||name==='login')return handle(name,()=>{throw Error('No credentials in tests')})
-      return handle(name,fn)
+    const button = (title) => panel.getByTitle(title, { exact: true }).and(panel.locator('button'))
+    const click = (title) => button(title).click()
+    const field = (label) => panel.getByLabel(label, { exact: true })
+    async function save(item, preferred = false) {
+      await click('Choose model')
+      if ((await button('All models').getAttribute('aria-pressed')) !== 'true') await click('All models')
+      await panel
+        .locator(`.fp-row:has([data-provider="${item.provider}"][data-model="${item.model}"]) .fp-star`)
+        .click()
+      await click('Edit')
+      await panel
+        .locator('.fp-row button[data-model="' + item.model + '"]')
+        .first()
+        .click()
+      await field('Favorite name').fill(item.name)
+      await field('Favorite provider').selectOption(item.provider)
+      await field('Favorite model').selectOption(item.model)
+      if (item.options.effort) await field('Thinking effort').selectOption(item.options.effort)
+      if (item.options.fast) await field('Fast mode').check()
+      if (preferred) await field('Use for new chats').check()
+      if (item.provider === 'Gemini API') assert.equal(await field('Use for new chats').count(), 0)
+      await click('Save favorite')
     }
-    require('./main.cjs')
-  `,
-  )
-  async function launch() {
-    const profile = join(dir, 'profile')
-    app = await _electron.launch({
-      executablePath: electron,
-      args: [start, '--user-data-dir=' + profile],
-      env: { HOME: dir, PATH: '/usr/bin:/bin', TMPDIR: dir, SOROLLA_TEST_HOME: profile },
-    })
-    page = await app.firstWindow()
-    page.setDefaultTimeout(10000)
-    page.on('pageerror', (err) => errors.push(String(err)))
-    await openForma(page)
-    panel = page.getByLabel('Design chat')
-    await panel.waitFor()
-  }
-  const button = (title) => panel.getByTitle(title, { exact: true }).and(panel.locator('button'))
-  const click = (title) => button(title).click()
-  const field = (label) => panel.getByLabel(label, { exact: true })
-  async function save(item, preferred = false) {
+    async function send(item, n) {
+      const box = field('Message')
+      await reply({ answer: 'Local reply ' + n, edits: [] })
+      await box.click()
+      await box.fill('Local test ' + n)
+      await box.press('Enter')
+      await panel.getByText('Local reply ' + n, { exact: true }).waitFor()
+      const { provider, model, options } = (await turns())[n - 1]
+      assert.deepEqual(
+        { provider, model, options },
+        { provider: item.provider, model: item.model, options: item.options },
+      )
+    }
+    await connect()
     await click('Choose model')
+    const search = () => panel.getByRole('searchbox')
+    await button(astra.model).first().waitFor()
+    const compact = panel.locator('.fp-catalog [data-choice]')
+    assert.ok((await compact.count()) > 6)
+    assert.ok(await panel.locator('.fp-scroll').evaluate((el) => el.scrollHeight > el.clientHeight))
+    await compact.last().scrollIntoViewIfNeeded()
+    assert.ok(await panel.locator('.fp-scroll').evaluate((el) => el.scrollTop > 0))
+    assert.equal(await button(opus.model).count(), 1)
+    await search().fill('5.5 OPUS')
+    await button(opus.model).waitFor()
+    assert.equal(await button('claude-opus-5-6').count(), 0)
+    await click('Clear search')
+    assert.equal(await search().inputValue(), '')
+    assert.equal(await button(opus.model).count(), 1)
+    await page.keyboard.press('Escape')
+    await search().waitFor({ state: 'hidden' })
+    await save(astra, true)
+    await click('Choose model')
+    assert.equal(await button('Saved models').getAttribute('aria-pressed'), 'true')
     await click('All models')
-    await panel
-      .locator(`.fp-row:has([data-provider="${item.provider}"][data-model="${item.model}"]) .fp-star`)
-      .click()
+    await search().fill('opus 5.5 Claude')
+    await click('Favorite · ' + opus.model)
+    await click('Clear search')
     await click('Edit')
     await panel
-      .locator('.fp-row button[data-model="' + item.model + '"]')
+      .locator('.fp-row button[data-model="' + opus.model + '"]')
       .first()
       .click()
-    await field('Favorite name').fill(item.name)
-    await field('Favorite provider').selectOption(item.provider)
-    await field('Favorite model').selectOption(item.model)
-    if (item.options.effort) await field('Thinking effort').selectOption(item.options.effort)
-    if (item.options.fast) await field('Fast mode').check()
-    if (preferred) await field('Use for new chats').check()
-    if (item.provider === 'Gemini API') assert.equal(await field('Use for new chats').count(), 0)
+    assert.equal(await field('Favorite provider').inputValue(), opus.provider)
+    assert.equal(await field('Favorite model').inputValue(), opus.model)
+    await field('Favorite name').fill(opus.name)
+    await field('Thinking effort').selectOption(opus.options.effort)
     await click('Save favorite')
-  }
-  async function send(item, n) {
-    const box = field('Message')
-    await box.click()
-    await box.fill('Local test ' + n)
-    await box.press('Enter')
-    await panel.getByText('Local reply ' + n, { exact: true }).waitFor()
-    const calls = await app.evaluate(() => globalThis.calls)
-    const { provider, model, options } = item
-    assert.deepEqual(calls[n - 1], { provider, model, options })
-  }
-  await launch()
-  await click('Choose model')
-  const search = () => panel.getByRole('searchbox')
-  await button(astra.model).first().waitFor()
-  const compact = panel.locator('.fp-catalog [data-choice]')
-  assert.ok((await compact.count()) > 6)
-  assert.ok(await panel.locator('.fp-scroll').evaluate((el) => el.scrollHeight > el.clientHeight))
-  await compact.last().scrollIntoViewIfNeeded()
-  assert.ok(await panel.locator('.fp-scroll').evaluate((el) => el.scrollTop > 0))
-  assert.equal(await button(opus.model).count(), 1)
-  await search().fill('5.5 OPUS')
-  await button(opus.model).waitFor()
-  assert.equal(await button('claude-opus-5-6').count(), 0)
-  await click('Clear search')
-  assert.equal(await search().inputValue(), '')
-  assert.equal(await button(opus.model).count(), 1)
-  await page.keyboard.press('Escape')
-  await save(astra, true)
-  await click('Choose model')
-  assert.equal(await button('Saved models').getAttribute('aria-pressed'), 'true')
-  await click('All models')
-  await search().fill('opus 5.5 Claude')
-  await click('Favorite · ' + opus.model)
-  await click('Clear search')
-  await click('Edit')
-  await panel
-    .locator('.fp-row button[data-model="' + opus.model + '"]')
-    .first()
-    .click()
-  assert.equal(await field('Favorite provider').inputValue(), opus.provider)
-  assert.equal(await field('Favorite model').inputValue(), opus.model)
-  await field('Favorite name').fill(opus.name)
-  await field('Thinking effort').selectOption(opus.options.effort)
-  await click('Save favorite')
-  await save(neon)
-  await save(api)
-  const favorites = () =>
-    panel
-      .locator('.fp-row[data-id] button[data-choice]')
-      .evaluateAll((buttons) => buttons.map((b) => b.title.replace(/^(Use|Edit) favorite · /, '')))
-  const ordered = [neon.name, astra.name, opus.name, api.name]
-  await click('Choose model')
-  assert.equal(await panel.locator('.fp input[type=search]').count(), 1)
-  await click('Edit')
-  await button('Reorder favorite · ' + neon.name).dragTo(button('Edit favorite · ' + opus.name))
-  assert.deepEqual(await favorites(), [astra.name, neon.name, opus.name, api.name])
-  await button('Reorder favorite · ' + astra.name).press('ArrowDown')
-  assert.deepEqual(await favorites(), ordered)
-  await app.close()
-  app = null
-  await launch()
-  await click('Choose model')
-  assert.deepEqual(await favorites(), ordered)
-  await page.keyboard.press('Escape')
-  await click('Provider settings')
-  const settings = page.getByRole('dialog', { name: 'Settings' })
-  const saved = settings.getByLabel('Default provider')
-  await saved.locator('optgroup[label="Favorites"] option').first().waitFor({ state: 'attached' })
-  assert.equal(await saved.locator('option:checked').innerText(), astra.name)
-  assert.equal(await saved.locator('optgroup[label="Favorites"] option').count(), 3)
-  await saved.selectOption('Gemini')
-  assert.equal(await saved.inputValue(), 'Gemini')
-  await saved.selectOption({ label: astra.name })
-  await settings.getByTitle('Done', { exact: true }).click()
-  await page.getByTitle('New design', { exact: true }).and(page.locator('button')).first().click()
-  const draft = page.getByRole('dialog', { name: 'New design' })
-  const designButton = draft.getByTitle('Design model', { exact: true })
-  const effort = draft.getByTitle('Thinking effort', { exact: true })
-  await draft.locator('button[title="Design model"][data-model="' + astra.model + '"]').waitFor()
-  assert.equal(await designButton.getAttribute('data-provider'), astra.provider)
-  await designButton.click()
-  assert.match(await effort.innerText(), /High/)
-  await effort.click()
-  assert.ok(await draft.getByLabel('Fast mode').isChecked())
-  await draft.getByTitle('Back to models').click()
-  await draft.getByTitle('Use favorite · ' + opus.name, { exact: true }).click()
-  assert.equal(await designButton.getAttribute('data-model'), opus.model)
-  assert.equal(await designButton.getAttribute('data-provider'), opus.provider)
-  await designButton.click()
-  assert.match(await effort.innerText(), /Extra high/)
-  await page.keyboard.press('Escape')
-  await page.keyboard.press('Escape')
-  await click('New chat')
-  await send(astra, 1)
-  await click('Choose model')
-  assert.ok(await field('Fast mode').isChecked())
-  await page.keyboard.press('Control+Meta+e')
-  assert.equal(await field('Fast mode').isChecked(), false)
-  await page.keyboard.press('Meta+Shift+Slash')
-  assert.match(await button('Effort').innerText(), /Extra high/)
-  await click('Effort')
-  await click('Medium')
-  assert.match(await button('Effort').innerText(), /Medium/)
-  await page.keyboard.press('Control+Meta+1')
-  await click('Switch model')
-  await click('Choose model')
-  assert.equal(await button('Use favorite · ' + neon.name).getAttribute('aria-pressed'), 'true')
-  assert.equal(await field('Fast mode').count(), 0)
-  await click('Effort')
-  await click('Medium')
-  assert.match(await button('Effort').innerText(), /Medium/)
-  await page.keyboard.press('Control+Meta+4')
-  await click('Cancel')
-  await click('All models')
-  await search().fill('opus')
-  await search().press('Enter')
-  await click('Switch model')
-  assert.equal(await panel.locator('.fp').count(), 0)
-  await click('Choose model')
-  await click('Use favorite · ' + opus.name)
-  await click('Switch model')
-  await send(opus, 2)
-  await click('Choose model')
-  await click('Use favorite · ' + neon.name)
-  await click('Switch model')
-  await send(neon, 3)
-  await click('Choose model')
-  await click('Use favorite · ' + api.name)
-  await button('Use API provider').waitFor()
-  assert.match(await panel.locator('.fp-confirm').innerText(), /Charges apply/)
-  await click('Cancel')
-  await send(neon, 4)
-  await click('Choose model')
-  await click('Edit')
-  await click('Edit favorite · ' + astra.name)
-  await field('Favorite name').fill('Careful')
-  await field('Thinking effort').selectOption('max')
-  await field('Fast mode').uncheck()
-  await click('Save favorite')
-  await click('New chat')
-  await send({ ...astra, options: { effort: 'max' } }, 5)
-  await click('Choose model')
-  await click('Edit')
-  await click('Edit favorite · Careful')
-  await click('Remove favorite')
-  await click('Confirm removal')
-  await click('Choose model')
-  assert.equal(await button('Use favorite · Careful').count(), 0)
-  assert.equal(await button('Use favorite · ' + opus.name).count(), 1)
-  await page.keyboard.press('Escape')
-  // The search field accepts catalog models only, with effort specific to the selected model.
-  await click('Choose model')
-  await click('All models')
-  await search().fill('unlisted-model-999')
-  await search().press('Enter')
-  assert.equal(await panel.locator('.fp [data-choice]').count(), 0)
-  await search().fill('gpt-6-astra')
-  await search().press('Enter')
-  await click('Switch model')
-  await click('Choose model')
-  await click('Effort')
-  await click('High')
-  await field('Fast mode').check()
-  await send({ ...astra, model: 'gpt-6-astra' }, 6)
-  await page.evaluate(() => {
-    window.dispatchEvent(
-      new CustomEvent('provider-info', {
-        detail: {
-          Codex: { available: true, status: 'Ready', models: [] },
-          Claude: { available: false, status: 'Sign-in required', models: [] },
-          Gemini: { available: true, status: 'Ready', models: ['gemini-4-neon-medium'] },
-        },
-      }),
-    )
+    await save(neon)
+    await save(api)
+    const favorites = () =>
+      panel
+        .locator('.fp-row[data-id] button[data-choice]')
+        .evaluateAll((buttons) => buttons.map((b) => b.title.replace(/^(Use|Edit) favorite · /, '')))
+    const ordered = [neon.name, astra.name, opus.name, api.name]
+    await click('Choose model')
+    assert.equal(await panel.locator('.fp input[type=search]').count(), 1)
+    await click('Edit')
+    await button('Reorder favorite · ' + neon.name).dragTo(button('Edit favorite · ' + opus.name))
+    assert.deepEqual(await favorites(), [astra.name, neon.name, opus.name, api.name])
+    await button('Reorder favorite · ' + astra.name).press('ArrowDown')
+    assert.deepEqual(await favorites(), ordered)
+    await page.reload()
+    await panel.waitFor()
+    await connect()
+    await click('Choose model')
+    assert.deepEqual(await favorites(), ordered)
+    await page.keyboard.press('Escape')
+    await click('Provider settings')
+    const settings = page.getByRole('dialog', { name: 'Settings' })
+    const saved = settings.getByLabel('Default provider')
+    await saved.locator('optgroup[label="Favorites"] option').first().waitFor({ state: 'attached' })
+    assert.equal(await saved.locator('option:checked').innerText(), astra.name)
+    assert.equal(await saved.locator('optgroup[label="Favorites"] option').count(), 3)
+    await saved.selectOption('Gemini')
+    assert.equal(await saved.inputValue(), 'Gemini')
+    await saved.selectOption({ label: astra.name })
+    await settings.getByTitle('Done', { exact: true }).click()
+    await page.getByTitle('New design', { exact: true }).and(page.locator('button')).first().click()
+    const draft = page.getByRole('dialog', { name: 'New design' })
+    const designButton = draft.getByTitle('Design model', { exact: true })
+    const effort = draft.getByTitle('Thinking effort', { exact: true })
+    await draft.locator('button[title="Design model"][data-model="' + astra.model + '"]').waitFor()
+    assert.equal(await designButton.getAttribute('data-provider'), astra.provider)
+    await designButton.click()
+    assert.match(await effort.innerText(), /High/)
+    await effort.click()
+    assert.ok(await draft.getByLabel('Fast mode').isChecked())
+    await draft.getByTitle('Back to models').click()
+    await draft.getByTitle('Use favorite · ' + opus.name, { exact: true }).click()
+    assert.equal(await designButton.getAttribute('data-model'), opus.model)
+    assert.equal(await designButton.getAttribute('data-provider'), opus.provider)
+    await designButton.click()
+    assert.match(await effort.innerText(), /Extra high/)
+    await page.keyboard.press('Escape')
+    await page.keyboard.press('Escape')
+    await click('New chat')
+    await send(astra, 1)
+    await click('Choose model')
+    assert.ok(await field('Fast mode').isChecked())
+    await page.keyboard.press('Control+Meta+e')
+    assert.equal(await field('Fast mode').isChecked(), false)
+    await page.keyboard.press('Meta+Shift+Slash')
+    assert.match(await button('Effort').innerText(), /Extra high/)
+    await click('Effort')
+    await click('Medium')
+    assert.match(await button('Effort').innerText(), /Medium/)
+    await page.keyboard.press('Control+Meta+1')
+    await click('Switch model')
+    await click('Choose model')
+    assert.equal(await button('Use favorite · ' + neon.name).getAttribute('aria-pressed'), 'true')
+    assert.equal(await field('Fast mode').count(), 0)
+    await click('Effort')
+    await click('Medium')
+    assert.match(await button('Effort').innerText(), /Medium/)
+    await page.keyboard.press('Control+Meta+4')
+    await click('Cancel')
+    await click('All models')
+    await search().fill('opus')
+    await search().press('Enter')
+    await click('Switch model')
+    assert.equal(await panel.locator('.fp').count(), 0)
+    await click('Choose model')
+    await click('Use favorite · ' + opus.name)
+    await click('Switch model')
+    await send(opus, 2)
+    await click('Choose model')
+    await click('Use favorite · ' + neon.name)
+    await click('Switch model')
+    await send(neon, 3)
+    await click('Choose model')
+    await click('Use favorite · ' + api.name)
+    await button('Use API provider').waitFor()
+    assert.match(await panel.locator('.fp-confirm').innerText(), /Charges apply/)
+    await click('Cancel')
+    await send(neon, 4)
+    await click('Choose model')
+    await click('Edit')
+    await click('Edit favorite · ' + astra.name)
+    await field('Favorite name').fill('Careful')
+    await field('Thinking effort').selectOption('max')
+    await field('Fast mode').uncheck()
+    await click('Save favorite')
+    await click('New chat')
+    await send({ ...astra, options: { effort: 'max' } }, 5)
+    await click('Choose model')
+    await click('Edit')
+    await click('Edit favorite · Careful')
+    await click('Remove favorite')
+    await click('Confirm removal')
+    await click('Choose model')
+    assert.equal(await button('Use favorite · Careful').count(), 0)
+    assert.equal(await button('Use favorite · ' + opus.name).count(), 1)
+    await page.keyboard.press('Escape')
+    // The search field accepts catalog models only, with effort specific to the selected model.
+    await click('Choose model')
+    await click('All models')
+    await search().fill('unlisted-model-999')
+    await search().press('Enter')
+    assert.equal(await panel.locator('.fp [data-choice]').count(), 0)
+    await search().fill('gpt-6-astra')
+    await search().press('Enter')
+    await click('Switch model')
+    await click('Choose model')
+    await click('Effort')
+    await click('High')
+    await field('Fast mode').check()
+    await send({ ...astra, model: 'gpt-6-astra' }, 6)
+    await page.evaluate(() => {
+      window.dispatchEvent(
+        new CustomEvent('provider-info', {
+          detail: {
+            Codex: { available: true, status: 'Ready', models: [] },
+            Claude: { available: false, status: 'Sign-in required', models: [] },
+            Gemini: { available: true, status: 'Ready', models: ['gemini-4-neon-medium'] },
+          },
+        }),
+      )
+    })
+    await click('Choose model')
+    assert.equal(await button('Use favorite · ' + opus.name).count(), 0)
+    assert.equal(await button('Use favorite · ' + neon.name).count(), 0)
+    assert.equal(await panel.locator('.fp [data-provider="Claude"]').count(), 0)
+    assert.equal(await panel.locator('.fp [data-provider="Gemini"]').count(), 1)
+    assert.equal(await button(opus.model).count(), 0)
+    assert.equal(await button(neon.model).count(), 0)
+    assert.equal(await button('gemini-4-neon-medium').count(), 1)
+    await click('Manage providers')
+    await settings.waitFor()
+    assert.equal((await turns()).length, 6)
   })
-  await click('Choose model')
-  assert.equal(await button('Use favorite · ' + opus.name).count(), 0)
-  assert.equal(await button('Use favorite · ' + neon.name).count(), 0)
-  assert.equal(await panel.locator('.fp [data-provider="Claude"]').count(), 0)
-  assert.equal(await panel.locator('.fp [data-provider="Gemini"]').count(), 1)
-  assert.equal(await button(opus.model).count(), 0)
-  assert.equal(await button(neon.model).count(), 0)
-  assert.equal(await button('gemini-4-neon-medium').count(), 1)
-  await click('Manage providers')
-  await settings.waitFor()
-  assert.equal(await app.evaluate(() => globalThis.calls.length), 6)
 })

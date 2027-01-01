@@ -1,4 +1,5 @@
 import { build } from 'esbuild'
+import { rendererAssets } from './renderer-assets.mjs'
 import { writeNotices } from './notices.mjs'
 import { mkdirSync, copyFileSync, statSync } from 'node:fs'
 import { execFileSync } from 'node:child_process'
@@ -49,7 +50,7 @@ await bundle({
   outfile: 'dist/scene3d.js',
   target: 'chrome138',
 })
-for (const name of ['main', 'preload', 'eleven-mcp-server'])
+for (const name of ['main', 'library-worker', 'preload', 'eleven-mcp-server'])
   await bundle({
     entryPoints: ['desktop/' + name + '.ts'],
     platform: 'node',
@@ -64,7 +65,7 @@ await bundle({
   minify: true,
   legalComments: 'external',
   outfile: 'dist/app.js',
-  loader: { '.jpg': 'dataurl', '.woff2': 'dataurl', '.svg': 'dataurl', '.png': 'dataurl' },
+  ...rendererAssets,
   target: 'chrome138',
 })
 copyFileSync('src/index.html', 'dist/index.html')

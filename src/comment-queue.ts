@@ -48,6 +48,7 @@ export function queuedComments(chat: string) {
   return queues.get(chat)
 }
 export function queueLabel(chat: string) {
+  if (!queues.has(chat) && !queuedMessages.has(chat) && !codingQueues.has(chat)) return ''
   let paused = 0,
     pending = 0
   for (const q of [queues.get(chat), queuedMessages.get(chat), codingQueues.get(chat)]) {
@@ -296,21 +297,23 @@ function flush(chat: string, before: number) {
   void task.then(
     // A queued text turn may already have appended its user message by
     // the time this promise settles. Check this exact delivery instead.
-    (delivered) =>
-      finished(chat, sending, delivered ? undefined : 'Check the reply, then resume to retry.'),
-    (error) => finished(chat, sending, cleanError(error) || 'Resume to retry the comments.'),
+    // The failed reply already explains the problem in the transcript.
+    (delivered) => finished(chat, sending, !!delivered),
+    (error) => finished(chat, sending, false, cleanError(error) || 'Resume to retry the comments.'),
   )
 }
-function finished(chat: string, sending: Item[], error?: string) {
+function finished(chat: string, sending: Item[], delivered: boolean, reason?: string) {
   const q = queues.get(chat)
   if (q?.sending !== sending) return
-  const retry = error ? q.sending.filter((item) => !q.items.some((i) => i.note.id === item.note.id)) : []
+  const retry = delivered
+    ? []
+    : q.sending.filter((item) => !q.items.some((i) => i.note.id === item.note.id))
   commit({
     ...q,
     items: [...retry, ...q.items],
     sending: [],
-    paused: !!error || q.paused,
-    reason: error ?? q.reason,
+    paused: !delivered || q.paused,
+    reason: delivered ? q.reason : reason,
   })
   if (queues.has(chat)) {
     reconcile()

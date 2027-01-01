@@ -2,6 +2,7 @@ import { artboardTable, writeAnnotations } from './canvas-index'
 import { parse, photos } from '../html'
 import type { Asset, Board, Design } from '../model'
 import {
+  componentNamer,
   componentPath,
   dc,
   identify,
@@ -129,7 +130,8 @@ function readIndex(text?: string): Plain | undefined {
   }
 }
 
-export function exportProject(design: Design, assets: readonly Asset[]) {
+export async function exportProject(design: Design, assets: readonly Asset[]) {
+  let start = performance.now()
   const project = design.claude
   const out = new Map<string, ExportFile>()
   const missing = new Set<string>()
@@ -147,13 +149,11 @@ export function exportProject(design: Design, assets: readonly Asset[]) {
   }
 
   // Name every artboard before writing any, so links can point both ways.
-  const taken = new Set([...out.keys(), ...design.frames.flatMap((f) => f.dc?.path ?? [])])
-  const screens = design.frames.map((frame) => {
-    if (frame.dc) return frame.dc.path
-    const path = componentPath(frame.name, [...taken].filter(isComponent), ![...taken].some(isComponent))
-    taken.add(path)
-    return path
-  })
+  const taken = [...out.keys(), ...design.frames.flatMap((f) => f.dc?.path ?? [])].filter(isComponent)
+  const nameComponent = componentNamer(taken)
+  const screens = design.frames.map((f, i) => f.dc?.path ?? nameComponent(f.name, !i && !taken.length))
+  // Match the ZIP validator's case-insensitive path check, including imported files.
+  const reserved = new Set([...out.keys(), ...screens].map((path) => path.toLowerCase()))
   const written = new Map<string, string>()
   function place(name: string, url: string) {
     const known = written.get(url)
@@ -168,7 +168,8 @@ export function exportProject(design: Design, assets: readonly Asset[]) {
         .slice(0, 40) || 'image'
     const type = extension[parts[1].toLowerCase()] ?? 'bin'
     let path = 'assets/' + stem + '.' + type
-    for (let n = 2; out.has(path); n++) path = 'assets/' + stem + '-' + n + '.' + type
+    for (let n = 2; reserved.has(path.toLowerCase()); n++) path = 'assets/' + stem + '-' + n + '.' + type
+    reserved.add(path.toLowerCase())
     out.set(path, { path, data: parts[2] })
     written.set(url, path)
     return path
@@ -188,7 +189,11 @@ export function exportProject(design: Design, assets: readonly Asset[]) {
         return path ? relative(from, path) : url
       })
   }
-  design.frames.forEach((frame, i) => {
+  for (const [i, frame] of design.frames.entries()) {
+    if (typeof scheduler !== 'undefined' && performance.now() - start >= 5) {
+      await scheduler.yield()
+      start = performance.now()
+    }
     const path = screens[i]
     const from = frame.dc?.origin
     const resized = from && (from.w !== frame.w || from.h !== frame.h)
@@ -196,7 +201,7 @@ export function exportProject(design: Design, assets: readonly Asset[]) {
       (resized ? setPreview(frame.dc!.source, frame.w, frame.h) : frame.dc?.source) ??
       toComponent(frame.html, { w: frame.w, h: frame.h, path, title: frame.name }, screens)
     out.set(path, { path, text: files(source, path) })
-  })
+  }
   // An image added inside a shared component also needs its file.
   for (const [path, file] of [...out])
     if (file.text?.includes('@asset(') && isComponent(path))
@@ -233,14 +238,19 @@ function canvasIndex(design: Design, screens: string[]) {
     target[key] = value
     changed = true
   }
+  const importedName =
+    design.claude?.importedName ??
+    (typeof index.title === 'string' ? index.title.replace(/\s+/g, ' ').trim().slice(0, 100) : '')
+  if (importedName && importedName !== design.name) write(index, 'title', design.name)
   if (design.canvasNotes)
     write(index, 'annotations', writeAnnotations(index.annotations, design.canvasNotes))
   const arrayBoards = index.boards == null ? artboardTable(index.artboards) : undefined
   const boards: Plain = arrayBoards ?? (plainObject(index.boards) ? index.boards : (index.boards = {}))
   const pages: Plain[] = Array.isArray(index.pages) ? index.pages.filter(plainObject) : []
   const live = new Set(screens)
+  // A static HTML board gets a new .dc.html path when converted.
   for (const path of Object.keys(boards))
-    if (!live.has(path) && isComponent(path)) {
+    if (!live.has(path)) {
       delete boards[path]
       changed = true
     }
@@ -283,9 +293,8 @@ function canvasIndex(design: Design, screens: string[]) {
   } else {
     const order: unknown[] = Array.isArray(index.order) ? index.order : []
     const listed = order.filter((p) => typeof p === 'string' && live.has(p))
-    const wanted = screens.filter(
-      (p) => listed.includes(p) || !original || !design.frames[screens.indexOf(p)].dc?.origin,
-    )
+    const ordered = new Set(listed)
+    const wanted = screens.filter((p, i) => ordered.has(p) || !original || !design.frames[i].dc?.origin)
     if (listed.join('\n') !== wanted.join('\n') || order.length !== listed.length) {
       index.order = wanted
       changed = true

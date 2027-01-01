@@ -41,7 +41,8 @@ The [architecture guide](docs/architecture.md) maps the editor, native helpers a
 | Command | Scope |
 | --- | --- |
 | `npm run check` | TypeScript without opening a window |
-| `npm test` | Default tests, serial execution, synthetic providers |
+| `npm test` | Explicit Node-only subset, serial execution, synthetic providers |
+| `npm run test:headless` | Run Node and offline headless Chrome tests on a shared desktop without launching Electron. |
 | `npm run test:pr` | TypeScript, formatting, default tests, About, coding setup and Figma imports in Chrome, then native build |
 | `npm run test:studio` | Real renderer in Chrome with offline provider fixtures for chat, limits, design systems and publication |
 | `npm run verify:preview` | Run local release checks, build a DMG and verify the packaged application with disposable profiles |
@@ -52,6 +53,8 @@ The [architecture guide](docs/architecture.md) maps the editor, native helpers a
 | `npm run test:desktop` | All test files including visible Electron windows and native fullscreen |
 | `npm run package` | Compile, collect third-party notices and sign a local build in a versioned directory |
 | `npm run verify-app` | Validate the actual bundle and exercise the desktop UI with a temporary profile |
+
+For renderer tests, use `withStudio` from [studio-regression.mjs](scripts/studio-regression.mjs). Each test gets a fresh headless browser and offline library. Use `saved()` after the expected UI change to wait for autosave. For tests that need real disk persistence, [layer-gestures.test.mjs](tests/layer-gestures.test.mjs) connects the renderer to the library worker in a temporary directory.
 
 Keep the default suite free of any Electron launch, system input, real credential lookup or network provider request. Put new Node-only files on the allowlist in `scripts/test.mjs` after reviewing their setup. New test files automatically enter the full suite. Reserve desktop runs for an available display. The interactive capture scripts listed in the [user guide](GUIDE.md#data-and-verification) also open windows. The background suite writes to `screenshots/<version digits>/`. Copy only selected fixture captures to `docs/images/` after reviewing them for private information.
 

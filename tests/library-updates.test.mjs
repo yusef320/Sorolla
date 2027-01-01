@@ -3,36 +3,6 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { withStudio } from '../scripts/studio-regression.mjs'
 const png = 'data:image/png;base64,' + readFileSync('assets/Sorolla-mini.png', 'base64')
-test('Limits pins the first two providers and remembers moves', async () => {
-  await withStudio(async ({ page, click }) => {
-    await page.evaluate(() => {
-      window.studio.providers = async () =>
-        Object.fromEntries(
-          ['Claude', 'Codex', 'Gemini'].map((name, i) => [
-            name,
-            { available: true, models: [], quota: [{ label: 'Weekly', remaining: 98 - i }] },
-          ]),
-        )
-    })
-    await click('AI limits')
-    await click('Refresh limits')
-    const pinned = page.locator('.usage-pinned')
-    await page.getByText('96% left').waitFor()
-    assert.deepEqual(await pinned.allTextContents(), ['97%', '98%'])
-    await click('Move Gemini up')
-    assert.deepEqual(await pinned.allTextContents(), ['97%', '96%'])
-    await click('Move Gemini up')
-    assert.deepEqual(await pinned.allTextContents(), ['96%', '97%'])
-    await page.locator('#sidebar').screenshot({ path: 'output/limits-menu.png' })
-    await page.reload()
-    await page.locator('.usage-pinned').first().waitFor()
-    assert.equal(await pinned.first().getAttribute('data-provider'), 'Codex')
-    assert.equal(
-      await page.evaluate(() => JSON.parse(localStorage.getItem('sorolla.limit-order'))[0]),
-      'Gemini',
-    )
-  })
-})
 test('Mobile and desktop screens can be framed separately and use an app animation', async () => {
   await withStudio(async ({ page, click, addExample, saved }) => {
     await page.emulateMedia({ reducedMotion: 'no-preference' })

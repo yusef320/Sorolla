@@ -115,13 +115,23 @@ if (process.isMainFrame)
     inflateFig: (bytes: Uint8Array, schema: boolean) => ipcRenderer.invoke('inflate-fig', bytes, schema),
     implementationDevices: (key: string, id: string, target?: string) =>
       ipcRenderer.invoke('implementation-devices', key, id, target),
-    implementationReview: (key: string) => ipcRenderer.invoke('implementation-review', key),
-    implementationAction: (key: string, id: string, action: string, address?: string) =>
-      ipcRenderer.invoke('implementation-action', key, id, action, address),
+    implementationReview: (key: string, cursor?: import('../src/review-progress').ReviewCursor) =>
+      ipcRenderer.invoke('implementation-review', key, cursor),
+    onChatSearch: (cb: (folder: string, key: string, query: string) => unknown) =>
+      subscribe('chat-search', (id: string, folder: string, key: string, query: string) => {
+        let results: unknown = []
+        try {
+          results = cb(folder, key, query)
+        } finally {
+          void ipcRenderer.invoke('chat-search-reply', id, results).catch(() => {})
+        }
+      }),
+    implementationAction: (key: string, id: string, action: string, address?: string, chatScope?: string) =>
+      ipcRenderer.invoke('implementation-action', key, id, action, address, chatScope),
     implementationFolder: (key: string) => ipcRenderer.invoke('implementation-folder', key),
     implement: (job: unknown, key: string) => ipcRenderer.invoke('implement', job, key),
     exportFile: (job: unknown) => ipcRenderer.invoke('export', job),
-    providers: (details?: boolean) => ipcRenderer.invoke('providers', details),
+    providers: (details?: boolean, limits?: string[]) => ipcRenderer.invoke('providers', details, limits),
     key: (key: string) => ipcRenderer.invoke('key', key),
     ask: (
       id: string,

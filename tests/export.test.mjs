@@ -24,7 +24,9 @@ test('Electron exports real Sorolla frames to HTML, linked ZIP, PNG, PDF, PPTX a
       resolveDir: process.cwd(),
       contents: `
   import {artifact, demoDeck} from './src/templates'
-  import {renderHTML} from './src/html'
+  import {renderFrames,renderHTML} from './src/html'
+  window.renderFrames = renderFrames
+  window.renderHTML = renderHTML
   window.framesFor = (kind, demo) => {
     const design = demo ? demoDeck() : artifact(kind, 'Example')
     return design.frames.map(frame => ({ ...frame, html: renderHTML(frame, [], false) }))

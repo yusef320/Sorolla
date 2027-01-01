@@ -24,6 +24,7 @@ import {
   activateChat,
   activateDesign,
   type Board,
+  type Design,
   type Chat,
   type Project,
   type State,
@@ -66,7 +67,8 @@ export function switchTo(id: string) {
 function hide(id: string) {
   update((s) => {
     const { w } = current(s)
-    const visible = w.data.designs.filter((f) => !w.hidden?.includes(f.id) && !isEmptySlot(w, f))
+    const hidden = new Set(w.hidden)
+    const visible = w.data.designs.filter((f) => !hidden.has(f.id) && !isEmptySlot(w, f))
     if (visible.length < 2) return
     const index = visible.findIndex((d) => d.id === id)
     w.hidden = [...(w.hidden || []), id]
@@ -89,6 +91,86 @@ function ZoomLabel() {
   }, [])
   return <>{percent}%</>
 }
+function closeCodeTab(id: string) {
+  update((state) => {
+    const { w } = current(state)
+    const thread = w.chats.find((t) => t.id === id)
+    if (!thread?.coding) return
+    thread.coding.closed = true
+    if (w.thread === id) activateDesign(w, w.active)
+  })
+}
+
+const CodingTab = memo(function CodingTab({
+  id,
+  name,
+  active,
+}: {
+  id: string
+  name: string
+  active: boolean
+}) {
+  return (
+    <div
+      className={'tab coding-tab ' + (active ? 'chosen' : '')}
+      onAuxClick={(e) => {
+        if (e.button === 1) closeCodeTab(id)
+      }}
+    >
+      <Btn
+        title={'Coding · ' + name}
+        aria-current={active ? 'page' : undefined}
+        onClick={() => update((state) => activateChat(current(state).w, id))}
+      >
+        <GitBranch size={16} />
+        <span>{name}</span>
+      </Btn>
+      <Btn title={'Close coding tab · ' + name} className="close-tab" onClick={() => closeCodeTab(id)}>
+        <X size={13} />
+      </Btn>
+    </div>
+  )
+})
+
+const DesignTab = memo(function DesignTab({
+  design,
+  active,
+  closable,
+  close,
+  rename,
+}: {
+  design: Design
+  active: boolean
+  closable: boolean
+  close: (id: string) => void
+  rename: Navigate['rename']
+}) {
+  const Icon = designIcon(design)
+  return (
+    <div
+      className={'tab ' + (active ? 'chosen' : '')}
+      onAuxClick={(e) => {
+        if (e.button === 1) close(design.id)
+      }}
+    >
+      <Btn
+        title={design.name}
+        aria-current={active ? 'page' : undefined}
+        onClick={() => switchTo(design.id)}
+        onDoubleClick={() => rename('Rename design', design.name)}
+      >
+        <Icon size={16} />
+        <span>{design.name}</span>
+      </Btn>
+      {closable && (
+        <Btn title={'Close tab · ' + design.name} className="close-tab" onClick={() => close(design.id)}>
+          <X size={13} />
+        </Btn>
+      )}
+    </div>
+  )
+})
+
 export function Tabs({
   frameId,
   onBack,
@@ -110,20 +192,17 @@ export function Tabs({
   const state = useEditorDB()
   const { w, c, d } = current(state)
   const [, refresh] = useState(0)
-  const codeTabs = w.chats
-    .filter(
-      (t) => t.coding && !t.coding.closed && w.data.designs.some((design) => design.id === t.designId),
-    )
-    .reverse()
-  function closeCodeTab(id: string) {
-    update((state) => {
-      const { w } = current(state)
-      const thread = w.chats.find((t) => t.id === id)
-      if (!thread?.coding) return
-      thread.coding.closed = true
-      if (w.thread === id) activateDesign(w, w.active)
-    })
-  }
+  const designIds = useMemo(() => new Set(w.data.designs.map((design) => design.id)), [w.data.designs])
+  const codeTabs = useMemo(
+    () =>
+      w.chats
+        .filter((t) => t.coding && !t.coding.closed && t.designId && designIds.has(t.designId))
+        .reverse(),
+    [w.chats, designIds],
+  )
+  // Opening a conversation within a design keeps the same selected tab.
+  // Avoid rebuilding every resize observation or moving a scrolled tab strip.
+  const selectedTab = c.coding || c.creating ? c.id : d.id
   const strip = useRef<HTMLDivElement>(null)
   const wasOpen = useRef(chat)
   const navigation = useRef<HTMLDivElement>(null)
@@ -189,10 +268,11 @@ export function Tabs({
       tabs.removeEventListener('scroll', fade)
       observer.disconnect()
     }
-  }, [d.id, c.id, codeTabs.length, c.creating, chatOnly, w.hidden, w.data.designs.length])
-  const visible = w.data.designs.filter(
-    (f) => !isEmptySlot(w, f) && (f.id === d.id || !w.hidden?.includes(f.id)),
-  )
+  }, [selectedTab, codeTabs.length, c.creating, chatOnly, w.hidden, w.data.designs.length])
+  const visible = useMemo(() => {
+    const hidden = new Set(w.hidden)
+    return w.data.designs.filter((f) => !isEmptySlot(w, f) && (f.id === d.id || !hidden.has(f.id)))
+  }, [w, d.id])
   const closeTab = (id: string) => {
     if (c.coding && visible.length === 1) return
     if (visible.length > 1 || c.creating) hide(id)
@@ -253,57 +333,18 @@ export function Tabs({
       >
         <div id="system-tab" />
         <div className="scrolltabs" ref={strip}>
-          {visible.map((a) => {
-            const Icon = designIcon(a)
-            return (
-              <div
-                key={a.id}
-                className={'tab ' + (a === d && !c.creating && !c.coding ? 'chosen' : '')}
-                onAuxClick={(e) => {
-                  if (e.button === 1) closeTab(a.id)
-                }}
-              >
-                <Btn
-                  title={a.name}
-                  aria-current={a === d && !c.creating && !c.coding ? 'page' : undefined}
-                  onClick={() => switchTo(a.id)}
-                  onDoubleClick={() => rename('Rename design', a.name)}
-                >
-                  <Icon size={16} />
-                  <span>{a.name}</span>
-                </Btn>
-                {(visible.length > 1 || (!c.creating && !c.coding)) && (
-                  <Btn title={'Close tab · ' + a.name} className="close-tab" onClick={() => closeTab(a.id)}>
-                    <X size={13} />
-                  </Btn>
-                )}
-              </div>
-            )
-          })}
+          {visible.map((design) => (
+            <DesignTab
+              key={design.id}
+              design={design}
+              active={design === d && !c.creating && !c.coding}
+              closable={visible.length > 1 || (!c.creating && !c.coding)}
+              close={visible.length > 1 ? hide : closeTab}
+              rename={rename}
+            />
+          ))}
           {codeTabs.map((t) => (
-            <div
-              key={t.id}
-              className={'tab coding-tab ' + (t.id === c.id ? 'chosen' : '')}
-              onAuxClick={(e) => {
-                if (e.button === 1) closeCodeTab(t.id)
-              }}
-            >
-              <Btn
-                title={'Coding · ' + t.name}
-                aria-current={t.id === c.id ? 'page' : undefined}
-                onClick={() => update((state) => activateChat(current(state).w, t.id))}
-              >
-                <GitBranch size={16} />
-                <span>{t.name}</span>
-              </Btn>
-              <Btn
-                title={'Close coding tab · ' + t.name}
-                className="close-tab"
-                onClick={() => closeCodeTab(t.id)}
-              >
-                <X size={13} />
-              </Btn>
-            </div>
+            <CodingTab key={t.id} id={t.id} name={t.name} active={t.id === c.id} />
           ))}
           {c.creating && (
             <div className="tab chosen">

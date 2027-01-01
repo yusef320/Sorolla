@@ -296,3 +296,69 @@ test('No project can generate artwork before creating the first poster', async (
     assert.equal((await turns()).length, 2)
   })
 })
+
+test('Misspelled creation and edit actions fail visibly and leave the request ready to retry', async () => {
+  await withStudio(async ({ page, click, saved, reply }) => {
+    const chat = page.locator('.cp-chat')
+    const composer = chat.getByLabel('Message', { exact: true })
+    const errors = chat.getByText(/unsupported action/)
+    const idea = 'Design a website for Tide'
+    const create = {
+      kind: 'website',
+      name: 'Tide',
+      frames: [{ name: 'Home', w: 1440, h: 900, html: '<body><h1>Tide</h1></body>' }],
+    }
+    await click('New design', page.locator('#sidebar'))
+    const form = page.getByRole('dialog', { name: 'New design' })
+    await click('Choose a folder', form)
+    await click('No project', form)
+    await reply({ answer: 'Created Tide.', creation: create })
+    await form.getByLabel('Design idea').fill(idea)
+    await click('Generate design', form)
+    await errors.first().waitFor()
+    assert.equal(await composer.inputValue(), idea)
+    assert.ok((await saved()).c.creating)
+
+    await reply({ answer: 'Tide is ready.', title: 'Tide website', create })
+    await click('Send', chat)
+    await chat.getByText('Tide is ready.', { exact: true }).waitFor()
+    const { d } = await saved()
+    const frame = d.frames[0]
+    const id = frame.html.match(/<h1[^>]*data-s="([^"]+)"/)[1]
+    const edit = { frame: frame.id, id, text: 'Surf today' }
+    const request = 'Change the heading to Surf today'
+    await reply({ answer: 'Updated the heading.', edit })
+    await composer.fill(request)
+    await click('Send', chat)
+    await errors.nth(1).waitFor()
+    assert.equal(await composer.inputValue(), request)
+    assert.deepEqual((await saved()).d.frames, d.frames)
+    await reply({ answer: 'Heading applied.', edits: [edit] })
+    await click('Send', chat)
+    await chat.getByText('Heading applied.', { exact: true }).waitFor()
+    assert.match((await saved()).d.frames[0].html, />Surf today<\/h1>/)
+  })
+})
+
+test('A cut-off response leaves the design and original message ready to retry', async () => {
+  await withStudio(async ({ page, click, saved, reply }) => {
+    const chat = page.locator('.cp-chat')
+    const composer = chat.getByLabel('Message', { exact: true })
+    const before = (await saved()).d
+    await page.evaluate(() => {
+      const ask = window.studio.ask
+      window.studio.ask = async () => {
+        window.studio.ask = ask
+        return '{"answer":"Half done","edits":[{"frame":'
+      }
+    })
+    await composer.fill('Update the lead paragraph.')
+    await click('Send', chat)
+    await chat.getByText(/The reply was cut off/).waitFor()
+    assert.equal(await composer.inputValue(), 'Update the lead paragraph.')
+    assert.deepEqual((await saved()).d.frames, before.frames)
+    await reply({ answer: 'Ready to retry.' })
+    await click('Send', chat)
+    await chat.getByText('Ready to retry.', { exact: true }).waitFor()
+  })
+})

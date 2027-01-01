@@ -100,6 +100,10 @@ button.pin:not(:disabled):hover,
   background: var(--ui-panel);
   overflow: hidden;
 }
+.feedback-shade .feedback:not(.note) {
+  font-family: -apple-system, BlinkMacSystemFont, var(--ui-font);
+  background: light-dark(white, var(--ui-panel));
+}
 .feedback header,
 .feedback footer {
   flex: none;
@@ -140,13 +144,13 @@ button.pin:not(:disabled):hover,
   display: flex;
   align-items: center;
   justify-content: space-between;
-  color: #696c73;
+  color: var(--ui-muted);
   padding: 0 9px 5px 16px;
   font-size: 12px;
 }
 .review-summary button {
   height: var(--ui-control-small);
-  color: var(--ui-blue);
+  color: light-dark(#0669c4, #74baff);
   font-weight: var(--ui-weight-medium);
   padding: 0 10px;
 }
@@ -158,15 +162,22 @@ button.pin:not(:disabled):hover,
   scrollbar-width: thin;
 }
 .review-list article {
-  padding: 10px;
+  position: relative;
+  padding: 8px 11px 10px;
   border-radius: var(--ui-radius);
-  margin-bottom: 4px;
+}
+.review-list article + article::before {
+  content: '';
+  position: absolute;
+  inset: 0 11px auto 38px;
+  height: 1px;
+  background: var(--ui-fill-hover);
 }
 .review-list article:hover {
-  background: #f7f7f8;
+  background: var(--ui-hover);
 }
 .review-list article.chosen {
-  background: #f0f5ff;
+  background: var(--ui-tint);
 }
 .review-list label {
   cursor: pointer;
@@ -183,11 +194,11 @@ button.pin:not(:disabled):hover,
   justify-content: flex-start;
   padding: 0;
   gap: 8px;
-  color: #26272c;
+  color: var(--ui-text);
   cursor: pointer;
 }
 .review-head .review-open:not(:disabled):hover {
-  color: #2355ba;
+  color: var(--ui-blue);
   background: transparent;
 }
 .review-head .review-open:hover strong {
@@ -207,7 +218,7 @@ button.pin:not(:disabled):hover,
   margin: 0 0 0 auto;
   height: 15px;
   width: 15px;
-  accent-color: #285cd5;
+  accent-color: var(--ui-action);
   cursor: pointer;
   flex: none;
 }
@@ -219,19 +230,23 @@ button.pin:not(:disabled):hover,
   line-height: 1.43;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
-  font-size: 13.5px;
-  margin: 5px 14px 5px 28px;
+  font-size: 13px;
+  margin: 1px 14px 3px 27px;
 }
 .review-list .row {
-  margin-left: 22px;
-  gap: 4px;
+  gap: 0;
+  flex: none;
+}
+@media (hover: hover) {
+  .review-list article:not(:hover, :focus-within) .row {
+    opacity: 0;
+  }
 }
 .review-list .row button {
-  color: var(--ui-secondary);
+  color: var(--ui-muted);
   height: var(--ui-control-small);
-  padding: 0 9px;
-  gap: 4px;
-  font-size: 12px;
+  width: var(--ui-control-small);
+  padding: 0;
 }
 .review-list .row button svg.lucide,
 .feedback footer svg.lucide {
@@ -394,11 +409,8 @@ button.pin:not(:disabled):hover,
 }
 .feedback .reply-status {
   color: var(--ui-blue);
-  margin: 4px 15px 4px 28px;
+  margin: 4px 15px;
   font-size: 12px;
-}
-.feedback.note .reply-status {
-  margin-left: 15px;
 }
 .review-list .reply-preview {
   width: calc(100% - 28px);

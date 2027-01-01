@@ -1,5 +1,6 @@
 import { recordActivity } from './activity-events'
 import { partialAnswer, readAnswer } from './answer-json'
+import { searchableAsk, type ChatLookup } from './chat-tools'
 import {
   effectiveModel,
   harnessLabel,
@@ -100,6 +101,7 @@ export async function runTeam(
   catalog: () => Catalog,
   notify: (event: ActivityEvent) => void,
   checkStopped: () => void,
+  searchChats?: ChatLookup,
 ) {
   const route = workerRoute(team, catalog())
   function validate() {
@@ -133,16 +135,24 @@ export async function runTeam(
     calls.set(id, { parent: lead.id, event, notify })
     notify(event)
     try {
-      const raw = await window.studio.ask(
-        id,
-        provider,
-        input,
-        model,
-        [],
-        planning ? lead.options : undefined,
+      const ask = searchableAsk(
+        async (prompt) => {
+          validate()
+          const raw = await window.studio.ask(
+            id,
+            provider,
+            prompt,
+            model,
+            [],
+            planning ? lead.options : undefined,
+          )
+          checkStopped()
+          if (calls.get(id)?.stopped) throw Error('Stopped')
+          return raw
+        },
+        planning ? undefined : searchChats,
       )
-      checkStopped()
-      if (calls.get(id)?.stopped) throw Error('Stopped')
+      const raw = await ask(input)
       if (planning) {
         const plan = readAnswer(raw)?.value as { tasks?: unknown }
         if (

@@ -121,7 +121,104 @@ test('imported notes and headings can be edited in place and saved without alter
   })
 })
 
-test('panning a 500-frame overview moves notes and boards together without rewriting each board', async () => {
+test('switching designs during a pinch preserves the current camera until Fit is requested', async () => {
+  await withStudio(async ({ page, addExample, click }) => {
+    await addExample('free', 'Sketches')
+    const board = page.locator('.board').first()
+    const initial = await board.boundingBox()
+    const expected = await page.locator('.canvas').evaluate((canvas) => {
+      const { x, y, width } = canvas.querySelector('.board').getBoundingClientRect()
+      const r = canvas.getBoundingClientRect()
+      const clientX = Math.floor(r.x + r.width / 3)
+      const clientY = Math.floor(r.y + r.height / 2)
+      const wheel = (options) =>
+        canvas.dispatchEvent(new WheelEvent('wheel', { clientX, clientY, cancelable: true, ...options }))
+      wheel({ ctrlKey: true, deltaY: -40 })
+      wheel({ deltaX: 30, deltaY: -20 })
+      // Leave synchronously, before the next animation frame or settle timer.
+      document.querySelector('.tab button[title="Forma"]').click()
+      const z = Math.exp(40 * 0.008)
+      return { x: clientX + (x - clientX) * z - 30, y: clientY + (y - clientY) * z + 20, width: width * z }
+    })
+    const tabs = page.locator('.scrolltabs')
+    await page.locator('.rail').waitFor()
+    await click('Sketches', tabs)
+    const restored = await board.boundingBox()
+    for (const key of ['x', 'y', 'width']) assert.ok(Math.abs(restored[key] - expected[key]) < 1, key)
+    await click('Zoom')
+    await click('Fit all frames')
+    await click('Forma', tabs)
+    await click('Sketches', tabs)
+    assert.deepEqual(await board.boundingBox(), initial)
+
+    // An immediate zoom reversal can arrive before React commits the first
+    // command. It must leave the page at native scale, without a stale transform.
+    const scale = await page.locator('.canvas').evaluate(async (canvas) => {
+      const zoom = (detail) => window.dispatchEvent(new CustomEvent('zoom', { detail }))
+      const frame = () => new Promise(requestAnimationFrame)
+      zoom(0)
+      await frame()
+      await frame()
+      zoom(2)
+      zoom(0.5)
+      await frame()
+      await frame()
+      return {
+        world: canvas.querySelector('.canvas-world').style.transform,
+        paper: canvas.querySelector('.paper').style.transform,
+      }
+    })
+    assert.deepEqual(scale, { world: '', paper: 'scale(1)' })
+  })
+})
+
+test('Fit includes distant frames and notes below the usual minimum zoom', async () => {
+  await withStudio(async ({ page, saved }) => {
+    const { state, d } = await saved()
+    d.kind = 'free'
+    d.heading = ''
+    d.frames = Array.from({ length: 60 }, (_, i) => ({
+      id: 'screen-' + i,
+      name: 'Screen ' + i,
+      x: (i % 30) * 6400,
+      y: Math.floor(i / 30) * 1100,
+      w: 1440,
+      h: 900,
+      pins: [],
+      html: '<body data-s="page">Screen</body>',
+    }))
+    d.canvasNotes = [
+      { id: 'n', text: 'Start', fill: 'orange', x: -3500, y: 0, w: 400, size: 40, title: false },
+    ]
+    await page.evaluate((s) => window.studio.save(JSON.stringify(s)), state)
+    await page.reload()
+    const canvas = page.locator('.canvas')
+    await canvas.locator('.board iframe').first().waitFor()
+    const fitted = async () => {
+      const { x, width } = await canvas.boundingBox()
+      const items = canvas.locator('.board, .canvas-note')
+      assert.equal(await items.count(), 61)
+      const edges = await items.evaluateAll((nodes) => {
+        const bounds = nodes.map((node) => node.getBoundingClientRect())
+        return [Math.min(...bounds.map((b) => b.left)), Math.max(...bounds.map((b) => b.right))]
+      })
+      assert.ok(edges[0] >= x && edges[1] <= x + width)
+      return edges
+    }
+    const initial = await fitted()
+    const zoom = (detail) =>
+      page.evaluate((detail) => window.dispatchEvent(new CustomEvent('zoom', { detail })), detail)
+    await zoom(1.25)
+    await page.waitForFunction(
+      (left) => document.querySelector('.canvas-note').getBoundingClientRect().left < left - 1,
+      initial[0],
+    )
+    await zoom(0.8)
+    assert.deepEqual(await fitted(), initial, 'a zoom round trip returns to the fit scale')
+  })
+})
+
+test('panning and pinching a 500-frame overview keep notes and boards together without rewriting each board', async () => {
   await withStudio(async ({ page, saved }) => {
     const { state, d } = await saved()
     d.kind = 'mockup'
@@ -165,17 +262,41 @@ test('panning a 500-frame overview moves notes and boards together without rewri
         await new Promise(requestAnimationFrame)
         await new Promise(requestAnimationFrame)
       }
-      observer.disconnect()
       const end = first.getBoundingClientRect()
       const moved = note.getBoundingClientRect()
+      // Even at more than double this scale every screen is a tiny card.
+      // Keep the overview together on one transform during the gesture.
+      const { x, y, width, height } = canvas.getBoundingClientRect()
+      const clientX = Math.floor(x + width / 2)
+      const clientY = Math.floor(y + height / 2)
+      canvas.dispatchEvent(
+        new WheelEvent('wheel', { clientX, clientY, ctrlKey: true, deltaY: -100, cancelable: true }),
+      )
+      await new Promise(requestAnimationFrame)
+      await new Promise(requestAnimationFrame)
+      observer.disconnect()
+      const zoomed = first.getBoundingClientRect()
+      const ratio = zoomed.width / end.width
       return {
         writes,
+        ratio,
+        anchorError: zoomed.x - clientX - (end.x - clientX) * ratio,
+        noteRatio: note.getBoundingClientRect().width / moved.width,
         x: end.x - start.x,
         y: end.y - start.y,
         nx: moved.x - origin.x,
         ny: moved.y - origin.y,
       }
     })
-    assert.deepEqual(result, { writes: 0, x: 230, y: -15, nx: 230, ny: -15 })
+    const { ratio, noteRatio, anchorError, ...pan } = result
+    assert.equal(pan.writes, 0)
+    // At fractional fit scales Chromium rounds transformed client rects.
+    for (const x of [pan.x, pan.nx]) assert.ok(Math.abs(x - 230) < 0.001)
+    for (const y of [pan.y, pan.ny]) assert.ok(Math.abs(y + 15) < 0.001)
+    assert.ok(ratio > 2)
+    assert.ok(Math.abs(ratio - noteRatio) < 0.01)
+    assert.ok(Math.abs(anchorError) < 1)
+    await page.waitForFunction(() => !document.querySelector('.canvas-world').style.transform)
+    assert.ok((await page.locator('.board iframe').count()) <= 4)
   })
 })

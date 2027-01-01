@@ -1,5 +1,5 @@
 import { usePainting } from './paintings'
-import { useEffect, useRef, useState, type ClipboardEvent, type RefObject } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type ClipboardEvent, type RefObject } from 'react'
 import {
   ArrowUp,
   ChevronDown,
@@ -29,7 +29,7 @@ import {
   type TurnOptions,
   type Provider,
 } from './provider-options'
-import { accepted, readAttachment } from './attachments'
+import { accepted, attachmentBusy, readAttachment, pasteCaption } from './attachments'
 import { defaultFavorite } from './favorites'
 import { useProviderInfo } from './HarnessMark'
 import { Mic, useVoice } from './Inputs'
@@ -71,7 +71,7 @@ type Actions = {
   projectSetup: () => void
   initialDraft?: ProjectDraft
   changeProject: (to: Destination, draft: ProjectDraft) => void
-  generate: (brief: DesignBrief) => void | Promise<void>
+  generate: (brief: DesignBrief, signal: AbortSignal) => Promise<void>
   blank: (format: Format, follow: boolean) => void
   importFile: (file: File) => void
   importDialog: () => void
@@ -125,16 +125,11 @@ function Composer({
   const [sourceId, setSource] = useState('')
   const [reading, read] = useState(false)
   const [sending, send] = useState(false)
+  const pendingRequest = useRef<AbortController>(undefined)
   const [waiting, wait] = useState(false)
   const [problem, setProblem] = useState('')
   const chooser = useRef<HTMLInputElement>(null)
-  const alive = useRef(true)
-  useEffect(() => {
-    alive.current = true
-    return () => {
-      alive.current = false
-    }
-  }, [])
+  useLayoutEffect(() => () => pendingRequest.current?.abort(), [])
   function write(text: string) {
     setIdea(text)
     setProblem('')
@@ -186,8 +181,8 @@ function Composer({
   const locked = voice.active || sending
   const empty = !idea.trim() && !files.length && !source && !design
 
-  function submit() {
-    if (locked || reading || empty) return
+  async function submit() {
+    if (pendingRequest.current || locked || reading || empty) return
     // The answer is moments away. Send as soon as it arrives.
     if (checking) return wait(true)
     if (disconnected) return models()
@@ -200,28 +195,32 @@ function Composer({
           ? 'Review this design and suggest what to improve.'
           : 'Create a design from the attached files.')
     setProblem('')
+    const request = new AbortController()
+    pendingRequest.current = request
     send(true)
-    Promise.resolve(
-      generate({
-        ...format,
-        auto: true,
-        text,
-        follow: !!brand && follow,
-        provider: route.provider,
-        model,
-        options: route.options,
-        files,
-        sourceId: source?.id,
-        design,
-      }),
-    )
-      .then(() => unsent.delete(w.id))
-      .catch((error) => {
-        if (alive.current) setProblem(cleanError(error))
-      })
-      .finally(() => {
-        if (alive.current) send(false)
-      })
+    try {
+      await generate(
+        {
+          ...format,
+          auto: true,
+          text,
+          follow: !!brand && follow,
+          provider: route.provider,
+          model,
+          options: route.options,
+          files,
+          sourceId: source?.id,
+          design,
+        },
+        request.signal,
+      )
+      if (unsent.get(w.id) === idea) unsent.delete(w.id)
+    } catch (error) {
+      if (!request.signal.aborted) setProblem(cleanError(error))
+    } finally {
+      pendingRequest.current = undefined
+      if (!request.signal.aborted) send(false)
+    }
   }
   useEffect(() => {
     if (!waiting || checking) return
@@ -229,14 +228,15 @@ function Composer({
     submit()
   }, [waiting, checking])
 
-  async function add(list: File[]) {
-    if (!list.length || locked || reading) return
+  async function add(list: File[], caption = idea) {
+    if (!list.length || locked) return
+    if (reading) return setProblem(attachmentBusy)
     setProblem('')
     const found = list.find((file) => isDesign(file.name))
     if (found) {
       if (list.length > 1 || design) return setProblem('Import one design at a time.')
       // On its own a design just opens. With a prompt, it is what to work on.
-      if (empty) return importFile(found)
+      if (!caption.trim() && !files.length && !source) return importFile(found)
       setDesign(found)
       return focus()
     }
@@ -256,14 +256,18 @@ function Composer({
       read(false)
     }
   }
-  function paste(e: ClipboardEvent) {
+  function paste(e: ClipboardEvent<HTMLTextAreaElement>) {
     const items = [...e.clipboardData.files]
     const text = e.clipboardData.getData('text/plain')
-    if (items.length) void add(items)
-    else if (/^\s*(?:<!doctype html|<html[\s>])/i.test(text))
+    if (items.length) {
+      e.preventDefault()
+      if (reading) return setProblem(attachmentBusy)
+      pasteCaption(e.currentTarget, text, write)
+      void add(items, e.currentTarget.value)
+    } else if (/^\s*(?:<!doctype html|<html[\s>])/i.test(text)) {
+      e.preventDefault()
       void add([new File([text], 'Pasted design.html', { type: 'text/html' })])
-    else return
-    e.preventDefault()
+    }
   }
   // The whole surface accepts files, not only the text field.
   const target = useRef<HTMLDivElement>(null)
@@ -331,7 +335,7 @@ function Composer({
                 <Btn
                   key={file.id}
                   title={'Remove · ' + file.name}
-                  disabled={sending}
+                  disabled={sending || reading}
                   onClick={() => setFiles(files.filter((f) => f !== file))}
                 >
                   {file.kind === 'image' ? <img src={file.data} alt="" /> : <FileText />}

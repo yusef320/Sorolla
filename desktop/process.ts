@@ -17,6 +17,7 @@ const TEMP_PREFIXES = [
   'sorolla-quota-',
   'sorolla-login-',
   'sorolla-session-',
+  'sorolla-mcp-',
   'sorolla-ios-',
   'sorolla-motion-',
   'sorolla-video-',

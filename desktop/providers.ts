@@ -1,4 +1,4 @@
-import { outputStage, frameUnit, type ActiveFrames } from '../src/output-stage'
+import { stageReader, frameUnit, type ActiveFrames } from '../src/output-stage'
 import { modelCatalog } from './model-catalog'
 import { inspectVibe, askVibe, vibeEnvironment } from './vibe'
 import { finishVibeSession } from './vibe-auth'
@@ -32,6 +32,7 @@ import {
   externalGoogleModel,
   requiresModelChoice,
   providerNames,
+  subscriptions,
   textOnly,
   harnessLabel,
   type Subscription,
@@ -301,23 +302,25 @@ function parse(s: string) {
 const googleDefault = suggestedModels('Gemini')[0]
 let metadata:
   | {
-      at: number
+      expires: number
       path: string
       home: string
+      identity?: string
       info: Promise<{ quota: string; models: string[]; limits: Status['quota'] }>
     }
   | undefined
-function cachedGoogleInfo(path: string) {
+function cachedGoogleInfo(path: string, identity?: string) {
   if (
     metadata &&
-    Date.now() - metadata.at < 120000 &&
+    Date.now() < metadata.expires &&
+    metadata.identity === identity &&
     metadata.path === path &&
     metadata.home === (profileEnv('Gemini').HOME || home)
   )
     return metadata.info
 }
-function googleInfo(path: string) {
-  const prior = cachedGoogleInfo(path)
+function googleInfo(path: string, identity?: string) {
+  const prior = cachedGoogleInfo(path, identity)
   if (prior) return prior
   const probe = (args: string[]) => run('Gemini', path, args, AbortSignal.timeout(6000)).catch(() => null)
   const info = Promise.all([probe(['models']), probe(['usage', '--json'])]).then(([models, usage]) => {
@@ -353,10 +356,17 @@ function googleInfo(path: string) {
     // A failed catalog probe says nothing about a saved model's availability.
     // Leave the list empty so the picker can still offer its offline suggestions,
     // and clear the cache so the next check retries immediately.
-    if (!names.length && !quota && !limits.length && metadata?.info === info) metadata = undefined
+    if (metadata?.info === info) {
+      if (!names.length && !limits.length) metadata = undefined
+      else {
+        const now = Date.now()
+        for (const { resetAt } of limits)
+          if (resetAt && resetAt > now) metadata.expires = Math.min(metadata.expires, resetAt)
+      }
+    }
     return { models: names, quota, limits }
   })
-  metadata = { at: Date.now(), path, home: profileEnv('Gemini').HOME || home, info }
+  metadata = { expires: Date.now() + 120000, path, home: profileEnv('Gemini').HOME || home, identity, info }
   return info
 }
 // https://code.claude.com/docs/en/model-config#version-history
@@ -425,8 +435,8 @@ export async function inspect(name: CLI, path = executable(name), abort?: AbortS
         ...status(false, 'Global Antigravity hooks detected'),
         setup: 'Disable global hooks in Antigravity, then refresh Models.',
       }
-    const info = abort ? { quota: '', models: [], limits: [] } : await googleInfo(path)
     const identity = accountEmail(/^Signed in as (\S+) \(Google OAuth\)\.?\r?$/im.exec(text)?.[1])
+    const info = abort ? { quota: '', models: [], limits: [] } : await googleInfo(path, identity)
     return { ...status(true, 'Google sign-in' + info.quota, info.models), quota: info.limits, identity }
   } catch {
     abort?.throwIfAborted()
@@ -478,12 +488,13 @@ function otherAccount(name: Harness, path?: string) {
   }
 }
 
-async function harnessStatus(name: Harness, details: boolean): Promise<Status> {
+async function harnessStatus(name: Harness, details: boolean | 'limits'): Promise<Status> {
   const path = executable(name)
   const installation = { installed: !!path, canInstall: canInstall(name) }
   try {
     return await withProfile(name, async (profile) => {
       const describe = async (info: Status) => {
+        if (details === 'limits') return info
         if (!details) {
           // Keep the summary free of email addresses from CLI text.
           if (name === 'Gemini') delete info.identity
@@ -507,6 +518,7 @@ async function harnessStatus(name: Harness, details: boolean): Promise<Status> {
       const status = { ...info, ...profile, ...installation, canLogin: info.canLogin ?? !!path }
       if (!path || !info.available || (name !== 'Codex' && name !== 'Claude')) return describe(status)
       const env = environment(name, path)
+      if (details === 'limits') return { ...status, ...(await quotaInfo(name, path, env)) }
       const [live, extra] = await Promise.all([
         modelCatalog(name, path, env).catch(() => []),
         details ? quotaInfo(name, path, env).catch(() => ({})) : {},
@@ -534,6 +546,14 @@ async function harnessStatus(name: Harness, details: boolean): Promise<Status> {
       models: [],
     }
   }
+}
+// Background usage checks only need the connected subscriptions. Skip
+// inactive profiles, model catalog discovery and unrelated CLI providers.
+export async function subscriptionLimits(names: unknown[]) {
+  const active = subscriptions.filter((name) => names.includes(name))
+  return Object.fromEntries(
+    await Promise.all(active.map(async (name) => [name, await harnessStatus(name, 'limits')])),
+  )
 }
 type KeySources = Partial<Record<Api, 'saved' | 'environment' | undefined>>
 export async function providerStatus(
@@ -762,9 +782,9 @@ async function requestCLI(
         claudeMinimum[model] +
         ' or later. Run claude update and refresh models.',
     )
-  if (externalGoogleModel(name, model) && !(await googleInfo(binary)).models.includes(model))
+  if (externalGoogleModel(name, model) && !(await googleInfo(binary, auth.identity)).models.includes(model))
     throw Error('This model is unavailable on Antigravity. Refresh Models and select an available model.')
-  const catalog = name === 'Gemini' && !model && cachedGoogleInfo(binary)
+  const catalog = name === 'Gemini' && !model && cachedGoogleInfo(binary, auth.identity)
   if (catalog) {
     const { models } = await catalog
     model = models.includes(googleDefault)
@@ -1331,6 +1351,7 @@ export function activityReporter(emit?: (event: ActivityEvent) => void, active?:
       emit({ kind: 'status', label, id: 'phase', state: 'running', detail })
     }
   }
+  const outputStage = stageReader()
   function output(text: string, final = false) {
     if (!emit || !text || (!final && Date.now() - lastOutput < 180)) return
     lastOutput = Date.now()

@@ -2,6 +2,7 @@ import { BrowserWindow, dialog, session } from 'electron'
 import { lstat, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { dirname, extname, join } from 'node:path'
 import { randomUUID } from 'node:crypto'
+import { Readable } from 'node:stream'
 import JSZip from 'jszip'
 import { PDFDocument } from 'pdf-lib'
 import PptxGenJS from 'pptxgenjs'
@@ -45,8 +46,9 @@ export function validateProject(files: unknown): asserts files is ProjectFile[] 
       /[\\:\x00-\x1f]|^\/|\/\/|(?:^|\/)\.{1,2}(?:\/|$)|\/$/.test(path) ||
       !path ||
       seen.has(path.toLowerCase()) ||
-      (typeof text === 'string') === (typeof data === 'string') ||
-      (data !== undefined && !/^[\w+/]*={0,2}$/.test(data))
+      (text === undefined
+        ? typeof data !== 'string' || data.length % 4 !== 0 || !/^[A-Za-z0-9+/]*={0,2}$/.test(data)
+        : typeof text !== 'string' || data !== undefined)
     )
       throw bad
     seen.add(path.toLowerCase())
@@ -141,13 +143,18 @@ function reader(window: BrowserWindow, snapshot: boolean, still: boolean, pad = 
   const wc = window.webContents
   const call = <Args extends unknown[], R>(fn: (...args: Args) => R, ...args: Args): Promise<Awaited<R>> =>
     wc.executeJavaScript(`(${fn.toString()})(...${JSON.stringify(args)})`)
+  let viewport: { width: number; height: number } | undefined
   const show = async (frame: Frame) => {
     const { html, w, h } = frame
-    await wc.debugger.sendCommand('Emulation.setDeviceMetricsOverride', {
-      ...(pad ? movieSize(frame) : { width: w, height: h }),
-      mobile: false,
-      deviceScaleFactor: 1,
-    })
+    const size = pad ? movieSize(frame) : { width: w, height: h }
+    if (size.width !== viewport?.width || size.height !== viewport.height) {
+      await wc.debugger.sendCommand('Emulation.setDeviceMetricsOverride', {
+        ...size,
+        mobile: false,
+        deviceScaleFactor: 1,
+      })
+      viewport = size
+    }
     await call(render.showFrame, html, w, h, snapshot, still)
     if (pad && (w % 2 || h % 2))
       await call(() => {
@@ -318,30 +325,93 @@ async function makeSlides(view: Reader, frames: Frame[], progress: Progress) {
   return (await deck.write({ outputType: 'nodebuffer', compression: true })) as Buffer
 }
 
-export async function renderExport(job: ExportJob, progress: Progress = () => {}, signal?: AbortSignal) {
-  validate(job)
+// JSZip encodes string chunks separately, which can split a surrogate pair
+// at a chunk boundary. Keep ordinary pages copy-free and encode others once.
+function zipText(text: string) {
+  return /[\uD800-\uDBFF]/.test(text) ? Buffer.from(text) : text
+}
+
+// Keep compression demand-driven. A slow destination pauses the compressor
+// and closing the window stops it without accumulating the entire archive.
+function archiveStream(zip: JSZip, progress: Progress) {
+  const source = zip.generateInternalStream({
+    type: 'nodebuffer',
+    streamFiles: true,
+    compression: 'DEFLATE',
+  })
+  const output = new Readable({
+    read() {
+      source.resume()
+    },
+    destroy(error, done) {
+      source.pause()
+      done(error)
+    },
+  })
+  let last = 0
+  source.on('data', (chunk, { percent }) => {
+    // JSZip schedules resumes on the next tick, possibly after a cancel.
+    if (output.destroyed) return source.pause()
+    if (!output.push(chunk)) source.pause()
+    // Avoid thousands of native Dock updates on media-heavy bundles.
+    const step = Math.floor(percent)
+    if (step > last) {
+      last = step
+      try {
+        progress(step / 100)
+      } catch (error) {
+        output.destroy(error instanceof Error ? error : Error('Could not update export progress.'))
+      }
+    }
+  })
+  source.on('error', (error) => output.destroy(error))
+  source.on('end', () => output.push(null))
+  return output
+}
+
+const linked = /\sdata-go\s*=/i
+// Keep the design dimensions on round trips without constraining a browser's
+// viewport or adding any private project metadata to the shared page.
+function portableHTML({ w, h, html }: Frame, page = html) {
+  return page.replace(/<head\b[^>]*>/i, '$&<meta name="sorolla-size" content="' + w + 'x' + h + '">')
+}
+
+async function bundlePages(job: ExportJob, progress: Progress, signal?: AbortSignal, view?: Reader) {
+  const zip = new JSZip()
+  if (job.handoff) {
+    zip.file('IMPLEMENTATION.md', zipText(job.handoff.markdown))
+    zip.file('design.json', zipText(JSON.stringify(job.handoff.manifest, null, 2)))
+  }
+  const { frames } = job
+  for (const [i, frame] of frames.entries()) {
+    signal?.throwIfAborted()
+    const html =
+      view && linked.test(frame.html)
+        ? await view.call(render.linkScreens, frames.length, frame.html)
+        : frame.html
+    zip.file(screenPath(i), zipText(portableHTML(frame, html)))
+    if (view) progress((i + 1) / frames.length / 2)
+  }
+  return archiveStream(zip, view ? (fraction) => progress((1 + fraction) / 2) : progress)
+}
+
+async function renderData(job: ExportJob, progress: Progress, signal?: AbortSignal) {
+  signal?.throwIfAborted()
   const { frames = [], format, duration } = job
   if (format === 'claude') {
     const zip = new JSZip()
     for (const { path, text, data } of job.files!)
-      zip.file(path, text ?? data!, { base64: text === undefined, createFolders: false })
-    return await zip.generateAsync({ type: 'nodebuffer', compression: 'DEFLATE' })
+      zip.file(path, text === undefined ? data! : zipText(text), {
+        base64: text === undefined,
+        createFolders: false,
+      })
+    return archiveStream(zip, progress)
   }
   const first = frames[0]
-  if (format === 'html') return Buffer.from(first.html)
+  if (format === 'html') return Buffer.from(portableHTML(first))
   // Static HTML ZIP bundles without interactive data-go links need no Chromium window.
-  if (format === 'zip' && !frames.some((f) => /\sdata-go=/i.test(f.html))) {
-    const zip = new JSZip()
-    if (job.handoff) {
-      zip.file('IMPLEMENTATION.md', job.handoff.markdown)
-      zip.file('design.json', JSON.stringify(job.handoff.manifest, null, 2))
-    }
-    for (const [i, f] of frames.entries()) {
-      zip.file(screenPath(i), f.html)
-      progress((i + 1) / frames.length)
-    }
-    return await zip.generateAsync({ type: 'nodebuffer', compression: 'DEFLATE' })
-  }
+  if (format === 'zip' && !frames.some((f) => linked.test(f.html)))
+    return bundlePages(job, progress, signal)
   const window = exportWindow()
   const view = reader(window, format !== 'zip', format !== 'zip' && format !== 'webm', format === 'webm')
   const wc = window.webContents
@@ -358,27 +428,10 @@ export async function renderExport(job: ExportJob, progress: Progress = () => {}
   )
   wc.once('render-process-gone', onGone)
   signal?.addEventListener('abort', onAbort, { once: true })
-  const work = async (): Promise<Buffer> => {
-    wc.debugger.attach()
+  const work = async () => {
+    if (format !== 'zip') wc.debugger.attach()
     await wc.loadURL(host)
-    if (format === 'zip') {
-      const zip = new JSZip()
-      if (job.handoff) {
-        zip.file('IMPLEMENTATION.md', job.handoff.markdown)
-        zip.file('design.json', JSON.stringify(job.handoff.manifest, null, 2))
-      }
-      for (const [i, f] of frames.entries()) {
-        signal?.throwIfAborted()
-        let html = f.html
-        if (/\sdata-go=/i.test(html)) {
-          await view.show(f)
-          html = await view.call(render.linkScreens, frames.length)
-        }
-        zip.file(screenPath(i), html)
-        progress((i + 1) / frames.length)
-      }
-      return await zip.generateAsync({ type: 'nodebuffer', compression: 'DEFLATE' })
-    }
+    if (format === 'zip') return bundlePages(job, progress, signal, view)
     if (format === 'pdf') {
       const pdf = await PDFDocument.create()
       pdf.setCreator('Sorolla')
@@ -413,6 +466,12 @@ export async function renderExport(job: ExportJob, progress: Progress = () => {}
     signal?.removeEventListener('abort', onAbort)
     if (!window.isDestroyed()) window.destroy()
   }
+}
+
+export async function renderExport(job: ExportJob, progress: Progress = () => {}, signal?: AbortSignal) {
+  validate(job)
+  const data = await renderData(job, progress, signal)
+  return Buffer.isBuffer(data) ? data : Buffer.concat(await data.toArray({ signal }))
 }
 
 async function revision(path: string) {
@@ -452,11 +511,12 @@ export async function exportFile(win: BrowserWindow, job: ExportJob) {
   win.once('closed', onClosed)
   try {
     progress(0)
-    const output = await renderExport(job, progress, ctl.signal)
+    const output = await renderData(job, progress, ctl.signal)
     if (win.isDestroyed()) return
-    await writeFile(temp, output, { flag: 'wx', flush: true, mode: 0o600 })
+    await writeFile(temp, output, { flag: 'wx', flush: true, mode: 0o600, signal: ctl.signal })
     if ((await revision(filePath)) !== before)
       throw Error('The destination changed during export. Choose a new filename to keep both copies.')
+    ctl.signal.throwIfAborted()
     await rename(temp, filePath)
   } finally {
     win.removeListener('closed', onClosed)

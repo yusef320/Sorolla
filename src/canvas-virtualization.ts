@@ -17,6 +17,7 @@ export type BoardLodMeta = {
 
 const lodCache = new Map<string, BoardLodMeta>()
 const MAX_LOD_CACHE = 600
+const MAX_LOD_SOURCE = 64 * 1024
 
 function isDarkHex(hex: string): boolean {
   const clean = hex.replace('#', '')
@@ -31,7 +32,10 @@ function isDarkHex(hex: string): boolean {
 
 // Fast regex-only visual summary for distant/zoomed-out LOD cards (zero DOMParser).
 export function extractBoardLod(html: string): BoardLodMeta {
-  const cached = lodCache.get(html)
+  // Avoid hashing and retaining hundreds of multi-megabyte documents in
+  // the overview. A mounted card also memoizes its own summary.
+  const cacheable = html.length <= MAX_LOD_SOURCE
+  const cached = cacheable && lodCache.get(html)
   if (cached) return cached
   const headSlice = html.slice(0, 6000)
   const bgMatch =
@@ -45,7 +49,7 @@ export function extractBoardLod(html: string): BoardLodMeta {
   const accentMatch =
     headSlice.match(/--(?:accent|primary|brand)\s*:\s*(#[0-9a-fA-F]{3,8})/i) ??
     headSlice.match(/background(?:-color)?\s*:\s*(#[0-9a-fA-F]{6})\b/i)
-  const headingMatch = html.match(/<h[12][^>]*>([\s\S]{1,120}?)<\/h[12]>/i)
+  const headingMatch = html.slice(0, MAX_LOD_SOURCE).match(/<h[12][^>]*>([\s\S]{1,120}?)<\/h[12]>/i)
   const heading = headingMatch
     ? headingMatch[1]
         .replace(/<[^>]+>/g, ' ')
@@ -61,6 +65,7 @@ export function extractBoardLod(html: string): BoardLodMeta {
     dark: bg.startsWith('#') ? isDarkHex(bg) : false,
     heading,
   }
+  if (!cacheable) return meta
   if (lodCache.size >= MAX_LOD_CACHE) {
     const first = lodCache.keys().next().value
     if (first !== undefined) lodCache.delete(first)
@@ -91,9 +96,11 @@ export function intersectsViewport(
 }
 
 export type CanvasVisibilityPlan = {
+  eager: boolean
   mounted: Board[]
   liveIds: Set<string>
   visibleOrder: string[]
+  zoomLimit: number
 }
 
 // Decide which boards stay in the DOM (with hysteresis) and which get live
@@ -109,31 +116,47 @@ export function planCanvasVisibility(
   pinnedId?: string,
   maxLive = MAX_LIVE_IFRAMES,
 ): CanvasVisibilityPlan {
-  if (all.length <= 8) {
+  // Dense pages need both viewport culling and staggered iframe creation,
+  // even when a design has only a handful of screens.
+  if (all.length <= 8 && all.reduce((n, f) => n + f.html.length, 0) <= 256 * 1024) {
     const liveIds = new Set(all.map((f) => f.id))
-    return { mounted: [...all], liveIds, visibleOrder: all.map((f) => f.id) }
+    return { eager: true, mounted: [...all], liveIds, visibleOrder: all.map((f) => f.id), zoomLimit: 2 }
   }
 
   const mounted: Board[] = []
-  const scored: { board: Board; dist: number; onScreen: boolean; priority: number }[] = []
+  const scored: { id: string; tiny: boolean; priority: number }[] = []
+  let tinyOverviewCount = 0
+  let largest = 0
   const cx = w / 2
   const cy = h / 2
 
   for (const frame of all) {
     const isActive = frame.id === activeId
     const isPinned = frame.id === pinnedId
+    // The first pass has no measured viewport yet. Avoid calculating the
+    // hardware outsets for every offscreen device at a provisional scale.
+    if ((!w || !h) && !isActive && !isPinned) continue
     const margin = prevMounted.has(frame.id) ? UNMOUNT_MARGIN : MOUNT_MARGIN
-    const near = intersectsViewport(frame, view, w, h, margin)
+    const bounds = boardScreenBounds(frame, view)
+    const near =
+      bounds.left <= w + margin &&
+      bounds.top <= h + margin &&
+      bounds.right >= -margin &&
+      bounds.bottom >= -margin
     if (!isActive && !isPinned && !near) continue
 
     mounted.push(frame)
-    const bounds = boardScreenBounds(frame, view)
+    const size = Math.max(frame.w, frame.h) * view.z
+    largest = Math.max(largest, size)
+    const small = size < LOD_MIN_SCREEN_PX
+    if (small) tinyOverviewCount++
+    const tiny = small && !isActive && !isPinned
+    // Tiny cards only qualify for live previews when the whole set fits.
+    if (tiny && mounted.length > maxLive) continue
     const onScreen = bounds.left <= w && bounds.top <= h && bounds.right >= 0 && bounds.bottom >= 0
     const fx = (bounds.left + bounds.right) / 2
     const fy = (bounds.top + bounds.bottom) / 2
     const dist = Math.hypot(fx - cx, fy - cy)
-    const screenSize = Math.max(frame.w, frame.h) * view.z
-    const tiny = screenSize < LOD_MIN_SCREEN_PX && !isActive && !isPinned
 
     // Lower priority number = mounted first as a live iframe.
     let priority = dist
@@ -144,37 +167,37 @@ export function planCanvasVisibility(
       if (!onScreen) priority += 1e6
       if (prevLive.has(frame.id)) priority -= 120
     }
-    scored.push({ board: frame, dist, onScreen, priority })
+    scored.push({ id: frame.id, tiny, priority })
   }
 
   scored.sort((a, b) => a.priority - b.priority)
 
   // At overview zoom where many screens are tiny (<96px), cap live iframes tightly
   // so zooming out to fit 300 screens never mounts dozens of browsing contexts.
-  const tinyOverviewCount = scored.reduce(
-    (n, item) => n + (Math.max(item.board.w, item.board.h) * view.z < LOD_MIN_SCREEN_PX ? 1 : 0),
-    0,
-  )
   const effectiveBudget =
     tinyOverviewCount > maxLive ? Math.min(4, maxLive) : Math.min(maxLive, scored.length)
 
   const liveIds = new Set<string>()
   const visibleOrder: string[] = []
   for (const item of scored) {
-    const isActive = item.board.id === activeId
-    const isPinned = item.board.id === pinnedId
-    const screenSize = Math.max(item.board.w, item.board.h) * view.z
+    const isActive = item.id === activeId
+    const isPinned = item.id === pinnedId
     const allowLive =
-      isActive ||
-      isPinned ||
-      (liveIds.size < effectiveBudget && (screenSize >= LOD_MIN_SCREEN_PX || scored.length <= maxLive))
+      isActive || isPinned || (liveIds.size < effectiveBudget && (!item.tiny || mounted.length <= maxLive))
     if (allowLive) {
-      liveIds.add(item.board.id)
-      visibleOrder.push(item.board.id)
+      liveIds.add(item.id)
+      visibleOrder.push(item.id)
     }
   }
 
-  return { mounted, liveIds, visibleOrder }
+  // Avoid rescaling hundreds of tiny cards in React just as a pinch passes
+  // 2×. Keep the compositor scale bounded, and refresh before any such card
+  // gets larger than a regular thumbnail scaled by the usual 2× allowance.
+  const zoomLimit =
+    mounted.length > maxLive && largest < LOD_MIN_SCREEN_PX
+      ? Math.min(4, (2 * LOD_MIN_SCREEN_PX) / largest)
+      : 2
+  return { eager: false, mounted, liveIds, visibleOrder, zoomLimit }
 }
 
 // Spatially filter peer frames for guide snapping when a design has hundreds of boards.

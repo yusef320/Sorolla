@@ -1,6 +1,7 @@
 import type { ProjectExcerpt } from '../desktop/design-system'
 import { imageInfo } from './attachments'
 import type { Project } from './model'
+import { chatTools, type ChatLookup } from './chat-tools'
 import { current, save } from './store'
 import { projectIndex, projectReadRequest } from './system-assistant'
 
@@ -28,6 +29,7 @@ type Turn = {
   ask: (prompt: string, previews?: string[]) => Promise<string>
   checkStopped: () => void
   followUps: string[]
+  searchChats?: ChatLookup
 }
 
 // The desktop checks the approved path against the saved active project. Never
@@ -65,7 +67,7 @@ export async function askWithProject(turn: Turn) {
     const selected = current().project
     return selected.id === project.id && selected.path === project.path
   }
-  const paths = await list(project, active)
+  const paths = project.path ? await list(project, active) : undefined
   checkStopped()
   const split = prompt.lastIndexOf('\n') + 1
   const rules = prompt.slice(0, split)
@@ -80,15 +82,22 @@ export async function askWithProject(turn: Turn) {
   const folders = projectIndex([...roots], query, 2_000).files
   let filter = ''
   let finished = false
+  const chats = chatTools(prompt.length < 391_000 ? turn.searchChats : undefined)
 
   // Only the final answer enters the transcript. Each read is a fresh provider
   // request with the same design snapshot and any accepted live follow-ups.
-  for (let round = 0; ; round++) {
+  for (let round = 0; ;) {
     context.conversation = followUps.length
       ? conversation.concat(followUps.map((text) => ({ role: 'user', text })))
       : conversation
+    Object.assign(context, chats.context)
     const base = JSON.stringify(context)
-    if (!paths || !active()) return ask(rules + unavailable + '\n' + base)
+    const prefix = rules + chats.rules
+    if (!paths || !active()) {
+      const raw = await ask(prefix + (project.path ? unavailable + '\n' : '') + base)
+      if (chats.handle(raw)) continue
+      return raw
+    }
     const source = {
       name: project.name,
       folders: folders.length ? folders : undefined,
@@ -96,7 +105,7 @@ export async function askWithProject(turn: Turn) {
       images: images.length ? images : undefined,
     }
     // Reserve room for instructions and field names, then prioritize excerpts over the listing.
-    const budget = 398_000 - rules.length - base.length - JSON.stringify(source).length
+    const budget = 398_000 - prefix.length - base.length - JSON.stringify(source).length
     if (budget <= 0) return ask(rules + base)
     const fitted = fitExcerpts(excerpts.values(), budget)
     const matches = filter ? paths.filter((path) => path.toLowerCase().includes(filter)) : paths
@@ -111,11 +120,13 @@ export async function askWithProject(turn: Turn) {
         'Project previews follow explicit attachments in linkedProject.images order (preview:true), before any sketch images.',
       canRead && read,
       canSearch && search,
-      !canRead && !canSearch && finish,
+      !canRead && !canSearch && !chats.available && finish,
     ]
       .filter(Boolean)
       .join('\n')
-    const raw = await ask(rules + input + '\n' + JSON.stringify({ ...context, linkedProject }), previews)
+    const raw = await ask(prefix + input + '\n' + JSON.stringify({ ...context, linkedProject }), previews)
+    if (chats.handle(raw)) continue
+    round++
     if (canSearch && raw.length < 500) {
       const match = raw.trim().match(/^\{\s*"findProject"\s*:\s*"([^"\\]{1,200})"\s*\}$/)
       if (match) {

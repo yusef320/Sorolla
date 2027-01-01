@@ -273,18 +273,3 @@
     scale: 0.97;
   }
 }
-.cp-changes .cp-done {
-  padding: 0 10px 6px;
-  font-size: 12px;
-}
-.cp-changes .cp-done svg {
-  width: 14px;
-  height: 14px;
-}
-.cp-changes .cp-done button {
-  color: var(--ui-secondary);
-  padding-inline: 8px;
-  height: 25px;
-  font-size: 12px;
-  font-weight: var(--ui-weight-medium);
-}

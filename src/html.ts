@@ -157,24 +157,79 @@ const picture =
   /^data:(?:image\/(?:png|jpe?g|gif|webp|avif|svg\+xml)|font\/(?:woff2?|otf|ttf));base64,[A-Za-z0-9+/]+={0,2}$/
 const video = /^data:video\/(?:mp4|webm);base64,[A-Za-z0-9+/]+={0,2}$/
 const audio = /^data:audio\/(?:mpeg|mp4);base64,[A-Za-z0-9+/]+={0,2}$/
-const assetMapCache = new WeakMap<Asset[], Map<string, string>>()
+const assetMapCache = new WeakMap<Asset[], Map<string, Asset>>()
 function assetSources(assets: Asset[]) {
   let map = assetMapCache.get(assets)
   if (!map) {
-    map = new Map(assets.map((a) => [a.id, a.data]))
-    assetMapCache.set(assets, map)
+    map = new Map(assets.map((a) => [a.id, a]))
+    // A caller can freeze the collection without freezing its members. An
+    // edited id must never continue resolving through the old index.
+    if (Object.isFrozen(assets) && assets.every(Object.isFrozen)) assetMapCache.set(assets, map)
   }
   return map
 }
+
+// Share the sanitized page between the canvas, export and coding references.
+// Record actual lookups after parsing (including missing and entity-encoded
+// references), without retaining old asset libraries or oversized media.
+const cacheLimit = 48 * 1024 * 1024 // UTF-16 code units
+const recentPages = new Map<string, { html: string; refs: Map<string, number> }>()
+let pageSize = 0
+const assetVersions = new WeakMap<Asset, { data: string; version: number }>()
+let version = 0
+function assetVersion(asset?: Asset) {
+  if (!asset) return 0
+  const known = assetVersions.get(asset)
+  if (known && known.data === asset.data) return known.version
+  assetVersions.set(asset, { data: asset.data, version: ++version })
+  return version
+}
+const fixed = '<style>html{scrollbar-width:none}*{caret-color:transparent}</style>'
+function page(html: string, editor: boolean) {
+  return '<!DOCTYPE html>' + html.replace(/<head[^>]*>/i, (x) => x + policy + (editor ? fixed : ''))
+}
 export function renderHTML(b: Board, assets: Asset[], editor = true) {
+  return prepareHTML(b, assets, editor ? 'editor' : 'preview')
+}
+function prepareHTML(b: Board, assets: Asset[], mode: 'editor' | 'preview' | 'export') {
+  const editor = mode === 'editor'
+  let sources: Map<string, Asset> | undefined
+  const lookup = (id: string) => {
+    const asset = (sources ??= assetSources(assets)).get(id)
+    // A missing file leaves its recovery pointer in the library. Keep the
+    // editor usable, but never export a cached preview with the media absent.
+    if (mode === 'export' && asset?.generated && asset.data === '@media(' + asset.generated + ')')
+      throw Error(
+        (b.name || 'This frame') + ' has missing local media. Restore the file or replace the layer.',
+      )
+    return asset
+  }
+  const cached = recentPages.get(b.html)
+  if (cached) {
+    let valid = true
+    for (const [id, v] of cached.refs) {
+      if (assetVersion(lookup(id)) !== v) {
+        valid = false
+        break
+      }
+    }
+    recentPages.delete(b.html)
+    if (valid) {
+      recentPages.set(b.html, cached)
+      return page(cached.html, editor)
+    }
+    pageSize -= b.html.length + cached.html.length
+  }
   const doc = normalizedCache.has(b.html) ? parse(b.html) : sanitizedDocument(b.html)
   if (b.html.includes('data-sorolla-solid')) expandSolids(doc)
-  const sources = assetSources(assets)
+  const refs = new Map<string, number>()
   let omitted = false
   let remaining = 40 * 1024 * 1024
   function embed(id: string, allowed: RegExp) {
     if (omitted) return ''
-    const data = sources.get(id) ?? (Object.hasOwn(photos, id) ? photos[id] : '')
+    const asset = lookup(id)
+    refs.set(id, assetVersion(asset))
+    const data = asset?.data ?? (Object.hasOwn(photos, id) ? photos[id] : '')
     if (!allowed.test(data)) return ''
     if (data.length > remaining) {
       omitted = true
@@ -197,8 +252,34 @@ export function renderHTML(b: Board, assets: Asset[], editor = true) {
     if (!editor) throw Error(message)
     return '<!DOCTYPE html><head>' + policy + '</head><body>' + message + '</body>'
   }
-  const fixed = editor ? '<style>html{scrollbar-width:none}*{caret-color:transparent}</style>' : ''
-  return '<!DOCTYPE html>' + html.replace(/<head[^>]*>/i, (x) => x + policy + fixed)
+  const size = b.html.length + html.length
+  if (size <= cacheLimit) {
+    while (pageSize + size > cacheLimit || recentPages.size >= 1024) {
+      const [old, value] = recentPages.entries().next().value!
+      pageSize -= old.length + value.html.length
+      recentPages.delete(old)
+    }
+    recentPages.set(b.html, { html, refs })
+    pageSize += size
+  }
+  return page(html, editor)
+}
+
+// Keep the original frame and asset snapshot while giving Chromium time to
+// handle input between batches. One complicated page may use the whole slice.
+export async function renderFrames(frames: Board[], assets: Asset[], signal?: AbortSignal) {
+  signal?.throwIfAborted()
+  const result: string[] = []
+  let start = performance.now()
+  for (const frame of frames) {
+    if (performance.now() - start >= 5) {
+      await scheduler.yield()
+      signal?.throwIfAborted()
+      start = performance.now()
+    }
+    result.push(prepareHTML(frame, assets, 'export'))
+  }
+  return result
 }
 export function getElement(d: Document, id: string) {
   if ((inspectedDocs.has(d) || fixedLayers.has(d)) && !layerIndexes.has(d)) indexLayers(d)

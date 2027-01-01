@@ -1,11 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { readFileSync, mkdtempSync, writeFileSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { resolve, join } from 'node:path'
+import { readFileSync } from 'node:fs'
 import { transform } from 'esbuild'
-import { _electron } from 'playwright-core'
-import electron from 'electron'
+import { withStudio } from '../scripts/studio-regression.mjs'
 
 const { code } = await transform(readFileSync('src/guides.ts', 'utf8'), { loader: 'ts', format: 'esm' })
 const { snapMove, distances } = await import('data:text/javascript,' + encodeURIComponent(code))
@@ -63,180 +60,134 @@ test('Option measurements show both-axis insets, diagonal projections and shorte
   assert.deepEqual(lengths(distances(...peers), 'distance'), [110])
 })
 
-test('native canvas previews and commits the same guide positions, measures across frames and cancels', async (t) => {
-  const root = mkdtempSync(join(tmpdir(), 'sorolla-guides-'))
-  let app
-  const errors = []
-  t.after(async () => {
-    try {
-      await app?.close()
-    } finally {
-      rmSync(root, { force: true, recursive: true })
-    }
-    assert.deepEqual(errors, [])
-  })
-  const html =
-    '<html><body data-s="root" style="margin:0">' +
-    [...peers, moving]
-      .map(
+test('canvas previews and commits the same guide positions, measures across frames and cancels', async () => {
+  await withStudio(
+    async ({ page, saved, click }) => {
+      const { state, d } = await saved()
+      d.kind = 'free'
+      d.heading = ''
+      const tiles = [...peers, moving].map(
         ({ x, y, w, h }, i) =>
-          '<div data-s="tile' +
-          i +
-          '" style="position:absolute;background:#1f2230;left:' +
-          x +
-          'px;top:' +
-          y +
-          'px;width:' +
-          w +
-          'px;height:' +
-          h +
-          'px"></div>',
+          `<div data-s="tile${i}" style="position:absolute;background:#1f2230;left:${x}px;top:${y}px;width:${w}px;height:${h}px"></div>`,
       )
-      .join('') +
-    '</body></html>'
-  const frames = [box(0, 0, 420, 340), box(510, 40, 220, 260)].map((f, i) => ({
-    ...f,
-    id: 'f' + i,
-    name: 'Board ' + (i + 1),
-    html: i ? '<body data-s="root"></body>' : html,
-    pins: [],
-  }))
-  const design = { id: 'design', kind: 'free', name: 'Layout', duration: 4, heading: '', frames }
-  const chat = {
-    id: 'chat',
-    designId: 'design',
-    name: 'New chat',
-    draft: '',
-    provider: 'Codex',
-    model: '',
-    messages: [],
-  }
-  const workspace = {
-    id: 'space',
-    name: 'Studio',
-    active: design.id,
-    thread: chat.id,
-    chats: [chat],
-    data: { designs: [design], styles: [], assets: [] },
-  }
-  const state = {
-    version: 1,
-    welcome: 2,
-    current: workspace.id,
-    projects: [{ id: 'p', name: 'Local', path: '', workspaces: [workspace] }],
-  }
-  writeFileSync(join(root, 'studio.json'), JSON.stringify(state))
-  const main = join(root, 'fixture.cjs')
-  writeFileSync(
-    main,
-    `
-  const {app,ipcMain}=require('electron')
-  app.on('browser-window-created',(_,w)=>{w.webContents.setBackgroundThrottling(false);w.hide()})
-  const handle=ipcMain.handle.bind(ipcMain)
-  ipcMain.handle=(n,fn)=>handle(n,n==='ask'?()=>{throw Error('Network disabled')}:n==='providers'?()=>({}):fn)
-  require(process.env.SOROLLA_ENTRY)
-  `,
-  )
-  app = await _electron.launch({
-    executablePath: electron,
-    args: [main, '--user-data-dir=' + root],
-    env: {
-      HOME: root,
-      TMPDIR: root,
-      PATH: '/usr/bin:/bin',
-      SOROLLA_TEST_HOME: root,
-      SOROLLA_ENTRY: resolve('dist/main.cjs'),
+      const html = `<html><body data-s="root" style="margin:0">${tiles.join('')}</body></html>`
+      d.frames = [box(0, 0, 420, 340), box(510, 40, 220, 260)].map((f, i) => ({
+        ...f,
+        id: 'f' + i,
+        name: 'Board ' + (i + 1),
+        html: i ? '<body data-s="root"></body>' : html,
+        pins: [],
+      }))
+      await page.evaluate((state) => window.studio.save(JSON.stringify(state)), state)
+      await page.reload()
+      const frame = page.locator('.board[data-frame=f0]')
+      const second = page.locator('.board[data-frame=f1]')
+      const layer = frame.frameLocator('iframe').locator('html[data-s-editing] [data-s=tile2]')
+      const position = () =>
+        layer.evaluate((el) => {
+          const { x, y } = el.getBoundingClientRect()
+          return [x, y]
+        })
+      const guide = page.locator('.smart-guides')
+      const align = guide.locator('[data-guide=align]').first()
+      const { mouse, keyboard: keys } = page
+
+      async function beginDrag(x, y, dx, dy) {
+        await mouse.move(x, y)
+        await mouse.down()
+        await mouse.move(x + dx, y + dy, { steps: 6 })
+        // The canvas applies the latest pointer position once per paint.
+        await page.evaluate(() => new Promise(requestAnimationFrame))
+      }
+      async function dragTile(dx, dy, offset = 0) {
+        await layer.waitFor()
+        // Wait for a stable hit target before measuring the fitted or zoomed canvas.
+        const surface = frame.locator('.surface')
+        await surface.click({ trial: true })
+        const bounds = await surface.boundingBox()
+        const z = bounds.width / d.frames[0].w
+        const [x, y] = await position()
+        await beginDrag(bounds.x + (x + 20) * z, bounds.y + (y + 20) * z, dx * z + offset, dy * z + offset)
+        return z
+      }
+      async function alignTile() {
+        // Drop two screen pixels from the target to exercise the snap radius.
+        const z = await dragTile(5, -160, 2)
+        await align.waitFor({ state: 'attached' })
+        assert.equal(await guide.locator('[data-guide=equal]').count(), 2)
+        assert.deepEqual(await guide.locator('text').allTextContents(), ['35', '35'])
+        assert.deepEqual(await position(), [135, 80])
+        return z
+      }
+
+      const firstZoom = await alignTile()
+      await keys.down('Meta')
+      await guide.waitFor({ state: 'detached' })
+      assert.notEqual((await position())[0], 135)
+      await keys.up('Meta')
+      await align.waitFor({ state: 'attached' })
+      await keys.press('Escape')
+      await mouse.up()
+      await guide.waitFor({ state: 'detached' })
+      assert.deepEqual(await position(), [moving.x, moving.y])
+
+      await keys.press('-')
+      await page.waitForFunction(
+        (width) => document.querySelector('.board[data-frame=f0]').getBoundingClientRect().width < width,
+        firstZoom * d.frames[0].w - 1,
+      )
+      const z = await alignTile()
+      // The outgoing preview retains its transform until the edited iframe reloads.
+      await mouse.up()
+      assert.notEqual((await saved()).d.frames[0].html, html)
+      await guide.waitFor({ state: 'detached' })
+      assert.deepEqual(await position(), [135, 80])
+
+      const b = await second.boundingBox()
+      await mouse.move(b.x + 40 * z, b.y + 80 * z)
+      await keys.down('Alt')
+      await guide.waitFor()
+      assert.deepEqual(await guide.locator('text').allTextContents(), ['335'])
+      await keys.up('Alt')
+      await guide.waitFor({ state: 'detached' })
+
+      const title = await second.locator('.frame-title span').boundingBox()
+      await beginDrag(title.x + 8, title.y + title.height / 2, 25 * z, -40 * z + 2)
+      await align.waitFor({ state: 'attached' })
+      const preview = await second.boundingBox()
+      assert.ok(Math.abs(preview.y - (await frame.boundingBox()).y) < 0.2)
+      await mouse.up()
+      await guide.waitFor({ state: 'detached' })
+      assert.deepEqual(await second.boundingBox(), preview)
+      assert.equal((await saved()).d.frames[1].y, 0)
+
+      await click('Settings', page.locator('.sidebar'))
+      const settings = page.getByRole('dialog', { name: 'Settings' })
+      await click('Canvas', settings)
+      await settings.getByLabel('Smart guides').uncheck()
+      await settings.getByLabel('Snap to grid').selectOption('8')
+      await click('Done', settings)
+      await dragTile(18, 9)
+      assert.equal(await guide.count(), 0)
+      assert.deepEqual(await position(), [151, 88])
+      await mouse.up()
+      await saved()
+      await page.reload()
+      assert.deepEqual(await position(), [151, 88], 'both drags persist after reload')
+
+      // Holding Space over a frame caption must move the entire canvas.
+      await frame.locator('.surface').click({ position: { x: 10, y: 10 } })
+      const before = await frame.boundingBox()
+      const caption = await second.locator('.frame-title span').boundingBox()
+      await keys.down('Space')
+      await page.locator('.canvas.pan').waitFor()
+      await beginDrag(caption.x + 8, caption.y + caption.height / 2, -40, 20)
+      await mouse.up()
+      await keys.up('Space')
+      const after = await frame.boundingBox()
+      assert.ok(Math.abs(after.x - before.x + 40) < 0.01 && Math.abs(after.y - before.y - 20) < 0.01)
+      assert.equal((await saved()).d.frames[1].y, 0, 'panning leaves frame coordinates untouched')
     },
-  })
-  const page = await app.firstWindow()
-  page.on('pageerror', (e) => errors.push(e.message))
-  page.setDefaultTimeout(10000)
-  const frame = page.locator('.board[data-frame=f0]')
-  const second = page.locator('.board[data-frame=f1]')
-  const layer = frame.frameLocator('iframe').locator('[data-s=tile2]')
-  await layer.waitFor()
-  const guide = page.locator('.smart-guides')
-  const mouse = page.mouse
-  const keys = page.keyboard
-  const begin = async () => {
-    const bounds = await frame.boundingBox()
-    const z = bounds.width / 420
-    const x = bounds.x + (moving.x + 20) * z,
-      y = bounds.y + (moving.y + 20) * z
-    await mouse.move(x, y)
-    await mouse.down()
-    await mouse.move(x + 5 * z + 2, y - 160 * z + 2, { steps: 6 })
-    await guide.locator('[data-guide=equal]').nth(1).waitFor({ state: 'attached' })
-    await guide.locator('[data-guide=align]').first().waitFor({ state: 'attached' })
-    assert.equal(await guide.locator('[data-guide=equal]').count(), 2)
-    assert.deepEqual(await guide.locator('text').allTextContents(), ['35', '35'])
-    assert.equal(await layer.evaluate((el) => el.getBoundingClientRect().x), 135)
-    return z
-  }
-  const firstZoom = await begin()
-  await keys.down('Meta')
-  await guide.waitFor({ state: 'detached' })
-  assert.notEqual(await layer.evaluate((el) => el.getBoundingClientRect().x), 135)
-  await keys.up('Meta')
-  await guide.waitFor()
-  await keys.press('Escape')
-  await mouse.up()
-  await guide.waitFor({ state: 'detached' })
-  assert.equal(await layer.evaluate((el) => el.getBoundingClientRect().x), 130)
-  await keys.press('-')
-  await page.waitForFunction(
-    (width) => document.querySelector('.board[data-frame=f0]').getBoundingClientRect().width < width,
-    firstZoom * 420 - 1,
+    { viewport: { width: 1440, height: 900 } },
   )
-  const z = await begin()
-  await mouse.up()
-  await guide.waitFor({ state: 'detached' })
-  await layer.and(frame.frameLocator('iframe').locator('[style*="translate"]')).waitFor()
-  assert.deepEqual(
-    await layer.evaluate((el) => {
-      const r = el.getBoundingClientRect()
-      return [r.x, r.y]
-    }),
-    [135, 80],
-  )
-  const b = await second.boundingBox()
-  await mouse.move(b.x + 40 * z, b.y + 80 * z)
-  await keys.down('Alt')
-  await guide.waitFor()
-  assert.deepEqual(await guide.locator('text').allTextContents(), ['335'])
-  await keys.up('Alt')
-  await guide.waitFor({ state: 'detached' })
-  const title = await second.locator('.frame-title span').boundingBox()
-  const tx = title.x + 8,
-    ty = title.y + title.height / 2
-  await mouse.move(tx, ty)
-  await mouse.down()
-  await mouse.move(tx + 25 * z, ty - 40 * z + 2, { steps: 6 })
-  await guide.locator('[data-guide=align]').first().waitFor({ state: 'attached' })
-  const preview = await second.boundingBox()
-  assert.ok(Math.abs(preview.y - (await frame.boundingBox()).y) < 0.2)
-  await mouse.up()
-  await guide.waitFor({ state: 'detached' })
-  assert.deepEqual(await second.boundingBox(), preview)
-  await page.locator('.sidebar').getByTitle('Settings', { exact: true }).click()
-  const settings = page.getByRole('dialog', { name: 'Settings' })
-  await settings.getByTitle('Canvas', { exact: true }).click()
-  await settings.getByLabel('Smart guides').uncheck()
-  await settings.getByLabel('Snap to grid').selectOption('8')
-  await settings.getByTitle('Done', { exact: true }).click()
-  const origin = await frame.boundingBox()
-  const x = origin.x + 155 * z,
-    y = origin.y + 100 * z
-  await mouse.move(x, y)
-  await mouse.down()
-  await mouse.move(x + 18 * z, y + 9 * z, { steps: 5 })
-  assert.equal(await guide.count(), 0)
-  assert.deepEqual(
-    await layer.evaluate((el) => {
-      const r = el.getBoundingClientRect()
-      return [r.x, r.y]
-    }),
-    [151, 88],
-  )
-  await mouse.up()
 })

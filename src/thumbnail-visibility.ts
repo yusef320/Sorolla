@@ -46,7 +46,10 @@ function watch(el: Element, root: Element, show: Listener) {
         }
         if (pending.size && !scheduled) scheduled = requestAnimationFrame(flush)
       },
-      { root, rootMargin: root.matches('.sr-rows') ? '60px' : '180px' },
+      {
+        root,
+        rootMargin: root.matches('.impl-patch') ? '680px' : root.matches('.sr-rows') ? '60px' : '180px',
+      },
     )
     group = { observer, listeners }
     groups.set(root, group)
@@ -69,7 +72,7 @@ export function useThumbnail<T extends HTMLElement>() {
   const [visible, show] = useState(false)
   useEffect(() => {
     const el = box.current!
-    const root = el.closest('.thumbs, .cp-feed, .sr-rows, .vh-items, .impl-frame-strip')
+    const root = el.closest('.thumbs, .cp-feed, .sr-rows, .vh-items, .impl-frame-strip, .impl-patch')
     if (root) return watch(el, root, show)
     show(true)
   }, [])

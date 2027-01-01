@@ -700,3 +700,60 @@ test('Starter previews show interactive examples without editing the system', as
     assert.equal((await saved()).state.systems?.length ?? 0, 0)
   })
 })
+
+test('A folder brief shares style counts, previews the system and supports undo before saving', async () => {
+  await withStudio(async ({ page, click, reply, turns, saved }) => {
+    const start = await saved()
+    await click('Design menu')
+    await click('Design system', page.locator('.design-popover'))
+    const dialog = page.getByRole('dialog', { name: 'Design system' })
+    const accent = dialog.getByLabel('accent value', { exact: true })
+    const ask = async (text) => {
+      await reply({
+        answer: 'A sea-blue accent for the display face.',
+        name: 'Tide',
+        tokens: {
+          color: {
+            tokens: [
+              { name: 'background', value: '#FFFAF3' },
+              { name: 'foreground', value: '#151927' },
+              { name: 'accent', value: '#195BD0' },
+            ],
+          },
+          type: { families: { heading: 'Georgia, serif', body: '"Helvetica Neue", sans-serif' } },
+          radius: { tokens: [{ name: 'radius', value: '8px' }] },
+          spacing: { tokens: [{ name: 'space', value: '10px' }] },
+        },
+      })
+      await dialog.locator('.sw-composer textarea').fill(text)
+      await click('Send', dialog)
+      await accent.waitFor()
+      assert.equal(await accent.inputValue(), '#195BD0')
+    }
+    const request = 'Try an ocean blue palette and a classic serif.'
+    await ask(request)
+    assert.deepEqual((await saved()).w.data, start.w.data)
+    const [first] = await turns()
+    const { folderStyles, ...brief } = first.payload
+    assert.deepEqual(brief, {
+      purpose: 'design-system',
+      conversation: [{ role: 'user', text: request }],
+      attachments: [],
+    })
+    assert.equal(folderStyles.frames, start.d.frames.length)
+    assert.doesNotMatch(JSON.stringify(folderStyles), /Forma|<html|data-s=/i)
+    assert.equal(first.provider, start.c.provider)
+    assert.equal(first.images, 0)
+    await click('Undo this change', dialog)
+    await accent.waitFor({ state: 'detached' })
+    await ask('Bring back the blue palette.')
+    await click('Save system', dialog)
+    const { w, d, c } = await saved()
+    assert.equal(w.data.brand.name, 'Tide')
+    assert.equal(w.data.brand.heading, 'Georgia')
+    assert.equal(w.data.brand.accent, '#195BD0')
+    assert.deepEqual(d, start.d)
+    assert.deepEqual(c.messages, [])
+    assert.equal((await turns())[1].payload.conversation.length, 3)
+  })
+})

@@ -2,6 +2,7 @@ import { Resizer } from './Activity'
 import { Library, ImportArtwork, designIcon, navigationIcons } from './studio-icons'
 import {
   memo,
+  useCallback,
   useEffect,
   useLayoutEffect,
   useMemo,
@@ -263,7 +264,10 @@ function MoveDialog({
           value={query}
           onChange={(e) => search(e.target.value)}
           onKeyDown={(e) => {
-            if (e.key === 'Enter' && list.length) move(list[0].space.id)
+            if (e.key === 'Enter' && list.length && !e.nativeEvent.isComposing) {
+              e.preventDefault()
+              move(list[0].space.id)
+            }
           }}
         />
       )}
@@ -383,10 +387,311 @@ function indexedFolder(space: Workspace) {
 }
 
 function tabIndex(row: HTMLElement, value: number) {
-  row.tabIndex = value
+  if (row.tabIndex !== value) row.tabIndex = value
   for (const button of row.querySelectorAll<HTMLElement>('.sb-more,.sb-chat-toggle'))
-    button.tabIndex = value
+    if (button.tabIndex !== value) button.tabIndex = value
 }
+
+// Only pass the state of this row to memoized designs and conversations.
+// Selection, inline renaming and menu state change independently in a large tree.
+type RowState = {
+  active: boolean
+  editing: boolean
+  menuOpen: boolean
+  actions: Pick<SideProps, 'choose' | 'showPreview'> & {
+    canMove: boolean
+    recent: boolean
+    showMenu: (menu: MenuRequest) => void
+    setRenaming: (key: string) => void
+    showMove: (item: Item) => void
+    drag: (item: Item) => void
+    reset: () => void
+    moveStop: (row: HTMLElement) => void
+    setOpen: (keys: string[], value: boolean) => void
+  }
+}
+function newDesignChat(folder: string, design: string, choose: SideProps['choose']) {
+  let next = ''
+  update((s) => {
+    s.current = folder
+    const { w } = current(s)
+    w.active = design
+    if (w.hidden) w.hidden = w.hidden.filter((id) => id !== design)
+    next = startChat(w).id
+  })
+  choose(folder, next)
+}
+
+function renderRow(
+  { editing, active, menuOpen, actions: { setRenaming, showMenu, drag, reset, moveStop } }: RowState,
+  {
+    id,
+    level = 1,
+    label,
+    description,
+    tip = label,
+    className = '',
+    icon,
+    name = <span className="sb-name">{label}</span>,
+    trailing,
+    expanded,
+    items,
+    open,
+    expand,
+    renameTo,
+    remove,
+    drag: item,
+    data,
+  }: RowProps,
+) {
+  const popup = (at: DOMRect) => items && showMenu({ key: id, label, items: items(), at })
+  return (
+    <div
+      key={id}
+      role="treeitem"
+      aria-level={level}
+      aria-label={label}
+      aria-description={description}
+      aria-keyshortcuts={items ? 'Shift+F10' : undefined}
+      aria-expanded={expanded}
+      aria-selected={active}
+      aria-current={active ? 'page' : undefined}
+      title={editing ? undefined : tip}
+      tabIndex={-1}
+      className={'sb-row ' + className}
+      data-row={id}
+      data-highlight={active ? '' : undefined}
+      data-menu={menuOpen ? '' : undefined}
+      {...data}
+      draggable={!!item && !editing}
+      onDragStart={(e) => {
+        if (!item) return
+        e.dataTransfer.setData(dragType, item.id)
+        e.dataTransfer.effectAllowed = 'move'
+        drag(item)
+      }}
+      onDragEnd={reset}
+      onFocus={(event) => {
+        last.cursor = id
+        moveStop(event.currentTarget)
+      }}
+      onClick={open}
+      onDoubleClick={(e) => {
+        if (renameTo && !(e.target as Element).closest('button')) setRenaming(id)
+      }}
+      onContextMenu={(e) => {
+        e.preventDefault()
+        if (!editing) popup(new DOMRect(e.clientX, e.clientY - 4, 0, 4))
+      }}
+      onKeyDown={(e) => {
+        if (e.target !== e.currentTarget) return
+        if (e.key === 'Enter' || e.key === ' ') open()
+        else if (e.key === 'ArrowRight' && expanded === false) expand?.(true)
+        else if (e.key === 'ArrowLeft' && expanded) expand?.(false)
+        else if (e.key === 'F2' && renameTo) setRenaming(id)
+        else if (e.key === 'Backspace' && e.metaKey && remove) {
+          remove()
+          keepFocus()
+        } else if (e.key === 'ContextMenu' || (e.key === 'F10' && e.shiftKey))
+          popup(e.currentTarget.getBoundingClientRect())
+        else return
+        e.preventDefault()
+        e.stopPropagation()
+      }}
+    >
+      {icon}
+      {editing && renameTo ? (
+        <RenameField
+          name={label}
+          done={(value) => {
+            if (value !== undefined && value.trim() !== label) renameTo(value)
+            setRenaming('')
+            keepFocus()
+          }}
+        />
+      ) : (
+        <>
+          {name}
+          {trailing}
+          {items && item?.kind !== 'design' && (
+            <Btn
+              title="More"
+              className="sb-more"
+              aria-label={'More for ' + label}
+              aria-haspopup="menu"
+              aria-expanded={menuOpen}
+              tabIndex={-1}
+              onClick={(e) => {
+                e.stopPropagation()
+                popup(e.currentTarget.getBoundingClientRect())
+              }}
+            >
+              <Ellipsis aria-hidden="true" />
+            </Btn>
+          )}
+        </>
+      )}
+    </div>
+  )
+}
+
+const ChatRow = memo(function ChatRow({
+  folder,
+  unfiled,
+  chat,
+  level,
+  busy,
+  queue,
+  ...state
+}: RowState & {
+  folder: string
+  unfiled?: boolean
+  chat: Chat
+  level: number
+  busy: boolean
+  queue: string
+}) {
+  const { setRenaming, canMove, recent, showMove, choose } = state.actions
+  const pending = busy || !!queue
+  const conversation = unfiled && chat.creating === 'auto' && !chat.messages.some((m) => m.creation)
+  const kind = conversation ? undefined : chat.creating
+  const label = chat.name === 'New chat' ? (kind ? 'Untitled draft' : 'New chat') : chat.name
+  const Icon = kind && (kind === 'auto' ? kindIcon(kind) : navigationIcons[kind])
+  const from: Item = { kind: 'chat', id: chat.id, folder }
+  const remove = () => deleteChat(folder, chat.id)
+  return renderRow(state, {
+    id: chatKey(chat.id),
+    level,
+    label,
+    description: busy ? 'Replying' : chat.coding ? 'Coding chat' : kind ? 'Draft' : 'Chat',
+    className: kind || conversation ? 'sb-design' : chat.coding ? 'sb-chat sb-coding' : 'sb-chat',
+    icon: chat.coding ? (
+      <GitBranch aria-label="Coding chat" className="sb-thread" />
+    ) : busy ? (
+      <LoaderCircle className="spin" />
+    ) : Icon ? (
+      <Icon className="sb-format" />
+    ) : (
+      <ChatIcon className="sb-thread" aria-hidden="true" />
+    ),
+    trailing:
+      chat.coding && busy ? (
+        <LoaderCircle className="spin" />
+      ) : queue ? (
+        <small>{queue}</small>
+      ) : (
+        kind && <small>Draft</small>
+      ),
+    items: () => [
+      { label: 'Rename', Icon: PenLine, run: () => setRenaming(chatKey(chat.id)) },
+      {
+        label: 'Move to folder…',
+        Icon: FolderInput,
+        disabled: pending || !!chat.coding || !canMove,
+        run: () => showMove(from),
+      },
+      '-',
+      {
+        label: kind ? 'Delete draft' : 'Delete chat',
+        Icon: Trash2,
+        danger: true,
+        disabled: pending,
+        run: remove,
+      },
+    ],
+    open: () => choose(folder, chat.id),
+    renameTo: (name) => rename(folder, 'chat', chat.id, name),
+    remove: pending ? undefined : remove,
+    drag: pending || chat.coding || recent ? undefined : from,
+    data: { 'data-chat': chat.id },
+  })
+})
+
+const DesignRow = memo(function DesignRow({
+  folder,
+  design,
+  place,
+  open,
+  busy,
+  spinning,
+  ...state
+}: RowState & {
+  folder: string
+  design: Design
+  place: string
+  open?: boolean
+  busy: boolean
+  spinning: boolean
+}) {
+  const { setOpen, setRenaming, canMove, recent, showMove, choose, showPreview } = state.actions
+  const id = designKey(design.id)
+  const Icon = designIcon(design)
+  const item: Item = { kind: 'design', id: design.id, folder }
+  const remove = () => deleteDesign(folder, design.id)
+  const toggle = (value: boolean) => setOpen([chatsKey(design.id)], value)
+  return renderRow(state, {
+    id,
+    level: recent ? 1 : 2,
+    label: design.name,
+    description: [recent && place, busy && 'Replying'].filter(Boolean).join('. ') || undefined,
+    tip: recent ? design.name + '\n' + place : design.name,
+    className: 'sb-design',
+    icon: spinning ? (
+      <LoaderCircle className="spin" />
+    ) : (
+      <Icon className="sb-format" aria-label={design.kind} />
+    ),
+    trailing: (
+      <>
+        {recent && <EditedTime at={design.updatedAt} />}
+        {open !== undefined && (
+          <Btn
+            title={(open ? 'Hide chats for ' : 'Show chats for ') + design.name}
+            className="sb-chat-toggle"
+            aria-expanded={open}
+            tabIndex={-1}
+            onClick={(e) => {
+              e.stopPropagation()
+              toggle(!open)
+            }}
+          >
+            <ChevronRight className="sb-chevron" aria-hidden="true" />
+          </Btn>
+        )}
+      </>
+    ),
+    expanded: open,
+    items: () => [
+      { label: 'Rename', Icon: PenLine, run: () => setRenaming(id) },
+      { label: 'New chat', Icon: SquarePen, run: () => newDesignChat(folder, design.id, choose) },
+      ...(open !== undefined
+        ? [
+            {
+              label: open ? 'Hide chats' : 'Show chats',
+              Icon: MessagesSquare,
+              run: () => toggle(!open),
+            },
+          ]
+        : []),
+      {
+        label: 'Move to folder…',
+        Icon: FolderInput,
+        disabled: busy || !canMove,
+        run: () => showMove(item),
+      },
+      '-',
+      { label: 'Delete', Icon: Trash2, danger: true, disabled: busy, run: remove },
+    ],
+    open: () => {
+      showPreview()
+      openDesign(folder, design.id)
+    },
+    expand: toggle,
+    renameTo: (name) => rename(folder, 'design', design.id, name),
+    remove,
+    drag: busy || recent ? undefined : item,
+  })
+})
 
 const SidebarTree = memo(function SidebarTree({
   action,
@@ -455,10 +760,10 @@ const SidebarTree = memo(function SidebarTree({
             : 'empty-' + w.id
   const highlighted = recent || isOpen(w.id) ? selected : folderKey(w.id)
 
-  function setOpen(keys: string[], value: boolean) {
+  const setOpen = useCallback((keys: string[], value: boolean) => {
     saveDisclosure(keys, value)
     redraw((n) => n + 1)
-  }
+  }, [])
   function arrange(value: boolean) {
     byDate = value
     store(viewKey, value ? 'recent' : 'folders')
@@ -483,11 +788,11 @@ const SidebarTree = memo(function SidebarTree({
   }, [w.id, d.id, c.id, chatOpen])
   // Roving focus is local to two DOM rows. Do not reconcile the library
   // on every arrow key. Restore the stop after a fold, rename or remount.
-  function moveStop(next: HTMLElement | null) {
+  const moveStop = useCallback((next: HTMLElement | null) => {
     if (tabStop.current && tabStop.current !== next) tabIndex(tabStop.current, -1)
     if (next) tabIndex(next, next.querySelector('.sb-rename') ? -1 : 0)
     tabStop.current = next
-  }
+  }, [])
   useLayoutEffect(() => {
     const tree = scroll.current!
     const cursor = tree.querySelector<HTMLElement>(
@@ -513,10 +818,10 @@ const SidebarTree = memo(function SidebarTree({
     window.addEventListener('turn', sync)
     return () => window.removeEventListener('turn', sync)
   }, [])
-  const reset = () => {
+  const reset = useCallback(() => {
     drag(undefined)
     highlight('')
-  }
+  }, [])
   useEffect(() => {
     if (!dragging) return
     window.addEventListener('dragend', reset)
@@ -525,7 +830,7 @@ const SidebarTree = memo(function SidebarTree({
       window.removeEventListener('dragend', reset)
       window.removeEventListener('drop', reset)
     }
-  }, [dragging])
+  }, [dragging, reset])
 
   function move(item: Item, to: string) {
     reset()
@@ -546,269 +851,69 @@ const SidebarTree = memo(function SidebarTree({
     // Another folder mounts a new editor. Let it receive the request.
     requestAnimationFrame(() => window.dispatchEvent(new CustomEvent('action', { detail: command })))
   }
-  function newChat(space: Workspace, design: Design) {
-    let next = ''
-    update((s) => {
-      s.current = space.id
-      const { w } = current(s)
-      w.active = design.id
-      if (w.hidden) w.hidden = w.hidden.filter((id) => id !== design.id)
-      next = startChat(w).id
-    })
-    choose(space.id, next)
-  }
-
-  function row({
-    id,
-    level = 1,
-    label,
-    description,
-    tip = label,
-    className = '',
-    icon,
-    name = <span className="sb-name">{label}</span>,
-    trailing,
-    expanded,
-    items,
-    open,
-    expand,
-    renameTo,
-    remove,
-    drag: item,
-    data,
-  }: RowProps) {
-    const active =
-      !libraryOpen && highlighted === id && !(empty && folders.length === 1 && id === 'empty-' + w.id)
-    const editing = renaming === id && renameTo
-    const popup = (at: DOMRect) => items && showMenu({ key: id, label, items: items(), at })
-    return (
-      <div
-        key={id}
-        role="treeitem"
-        aria-level={level}
-        aria-label={label}
-        aria-description={description}
-        aria-keyshortcuts={items ? 'Shift+F10' : undefined}
-        aria-expanded={expanded}
-        aria-selected={active}
-        aria-current={active ? 'page' : undefined}
-        title={editing ? undefined : tip}
-        tabIndex={-1}
-        className={'sb-row ' + className}
-        data-row={id}
-        data-highlight={active ? '' : undefined}
-        data-menu={menu?.key === id ? '' : undefined}
-        {...data}
-        draggable={!!item && !editing}
-        onDragStart={(e) => {
-          if (!item) return
-          e.dataTransfer.setData(dragType, item.id)
-          e.dataTransfer.effectAllowed = 'move'
-          drag(item)
-        }}
-        onDragEnd={reset}
-        onFocus={(event) => {
-          last.cursor = id
-          moveStop(event.currentTarget)
-        }}
-        onClick={open}
-        onDoubleClick={(e) => {
-          if (renameTo && !(e.target as Element).closest('button')) setRenaming(id)
-        }}
-        onContextMenu={(e) => {
-          e.preventDefault()
-          if (!editing) popup(new DOMRect(e.clientX, e.clientY - 4, 0, 4))
-        }}
-        onKeyDown={(e) => {
-          if (e.target !== e.currentTarget) return
-          if (e.key === 'Enter' || e.key === ' ') open()
-          else if (e.key === 'ArrowRight' && expanded === false) expand?.(true)
-          else if (e.key === 'ArrowLeft' && expanded) expand?.(false)
-          else if (e.key === 'F2' && renameTo) setRenaming(id)
-          else if (e.key === 'Backspace' && e.metaKey && remove) {
-            remove()
-            keepFocus()
-          } else if (e.key === 'ContextMenu' || (e.key === 'F10' && e.shiftKey))
-            popup(e.currentTarget.getBoundingClientRect())
-          else return
-          e.preventDefault()
-          e.stopPropagation()
-        }}
-      >
-        {icon}
-        {editing ? (
-          <RenameField
-            name={label}
-            done={(value) => {
-              if (value !== undefined && value.trim() !== label) renameTo(value)
-              setRenaming('')
-              keepFocus()
-            }}
-          />
-        ) : (
-          <>
-            {name}
-            {trailing}
-            {items && item?.kind !== 'design' && (
-              <Btn
-                title="More"
-                className="sb-more"
-                aria-label={'More for ' + label}
-                aria-haspopup="menu"
-                aria-expanded={menu?.key === id}
-                tabIndex={-1}
-                onClick={(e) => {
-                  e.stopPropagation()
-                  popup(e.currentTarget.getBoundingClientRect())
-                }}
-              >
-                <Ellipsis aria-hidden="true" />
-              </Btn>
-            )}
-          </>
-        )}
-      </div>
-    )
-  }
-
   const canMove = folders.length > 1
+  const actions = useMemo(
+    () => ({
+      choose,
+      showPreview,
+      recent,
+      canMove,
+      setOpen,
+      showMenu,
+      setRenaming,
+      showMove,
+      drag,
+      reset,
+      moveStop,
+    }),
+    [choose, showPreview, recent, canMove, setOpen, reset, moveStop],
+  )
+  function rowState(id: string): RowState {
+    return {
+      active:
+        !libraryOpen && highlighted === id && !(empty && folders.length === 1 && id === 'empty-' + w.id),
+      editing: renaming === id,
+      menuOpen: menu?.key === id,
+      actions,
+    }
+  }
+  function row(props: RowProps) {
+    return renderRow(rowState(props.id), props)
+  }
   function chatRow(space: Workspace, chat: Chat, level: number) {
     const busy =
       running.has(chat.id) || chat.coding?.phase === 'running' || chat.coding?.phase === 'publishing'
-    const queue = queueLabel(chat.id)
-    const pending = busy || !!queue
-    const conversation = space.unfiled && chat.creating === 'auto' && !chat.messages.some((m) => m.creation)
-    const kind = conversation ? undefined : chat.creating
-    const label = chat.name === 'New chat' ? (kind ? 'Untitled draft' : 'New chat') : chat.name
-    const Icon = kind && (kind === 'auto' ? kindIcon(kind) : navigationIcons[kind])
-    const from: Item = { kind: 'chat', id: chat.id, folder: space.id }
-    const remove = () => deleteChat(space.id, chat.id)
-    return row({
-      id: chatKey(chat.id),
-      level,
-      label,
-      description: busy ? 'Replying' : chat.coding ? 'Coding chat' : kind ? 'Draft' : 'Chat',
-      className: kind || conversation ? 'sb-design' : chat.coding ? 'sb-chat sb-coding' : 'sb-chat',
-      icon: chat.coding ? (
-        <GitBranch aria-label="Coding chat" className="sb-thread" />
-      ) : busy ? (
-        <LoaderCircle className="spin" />
-      ) : Icon ? (
-        <Icon className="sb-format" />
-      ) : (
-        <ChatIcon className="sb-thread" aria-hidden="true" />
-      ),
-      trailing:
-        chat.coding && busy ? (
-          <LoaderCircle className="spin" />
-        ) : queue ? (
-          <small>{queue}</small>
-        ) : (
-          kind && <small>Draft</small>
-        ),
-      items: () => [
-        { label: 'Rename', Icon: PenLine, run: () => setRenaming(chatKey(chat.id)) },
-        {
-          label: 'Move to folder…',
-          Icon: FolderInput,
-          disabled: pending || !!chat.coding || !canMove,
-          run: () => showMove(from),
-        },
-        '-',
-        {
-          label: kind ? 'Delete draft' : 'Delete chat',
-          Icon: Trash2,
-          danger: true,
-          disabled: pending,
-          run: remove,
-        },
-      ],
-      open: () => choose(space.id, chat.id),
-      renameTo: (name) => rename(space.id, 'chat', chat.id, name),
-      remove: pending ? undefined : remove,
-      drag: pending || chat.coding || recent ? undefined : from,
-      data: { 'data-chat': chat.id },
-    })
-  }
-
-  function designRow({ space, project, chats }: (typeof folders)[number], design: Design) {
-    const id = designKey(design.id)
-    const threads = chats.get(design.id) ?? []
-    const busy = threads.some(
-      (t) => running.has(t.id) || t.coding?.phase === 'running' || t.coding?.phase === 'publishing',
+    return (
+      <ChatRow
+        key={chatKey(chat.id)}
+        {...rowState(chatKey(chat.id))}
+        folder={space.id}
+        unfiled={space.unfiled}
+        chat={chat}
+        level={level}
+        busy={busy}
+        queue={queueLabel(chat.id)}
+      />
     )
-    const open = threads.length > 0 && threadsOpen(design.id)
-    const Icon = designIcon(design)
-    const item: Item = { kind: 'design', id: design.id, folder: space.id }
-    const remove = () => deleteDesign(space.id, design.id)
-    const toggle = (value: boolean) => setOpen([chatsKey(design.id)], value)
-    const place = projectLocation(project) + ' / ' + space.name
+  }
+  function designRow({ space, project, chats }: (typeof folders)[number], design: Design) {
+    const threads = chats.get(design.id) ?? []
+    const replying = threads.some((t) => running.has(t.id))
+    const busy =
+      replying || threads.some((t) => t.coding?.phase === 'running' || t.coding?.phase === 'publishing')
+    const open = threads.length ? threadsOpen(design.id) : undefined
     return (
       <div key={design.id} className="sb-group" role="none" data-design={design.id}>
-        {row({
-          id,
-          level: recent ? 1 : 2,
-          label: design.name,
-          description: [recent && place, busy && 'Replying'].filter(Boolean).join('. ') || undefined,
-          tip: recent ? design.name + '\n' + place : design.name,
-          className: 'sb-design',
-          icon:
-            busy && (!open || threads.some((t) => running.has(t.id))) ? (
-              <LoaderCircle className="spin" />
-            ) : (
-              <Icon className="sb-format" aria-label={design.kind} />
-            ),
-          trailing: (
-            <>
-              {recent && <EditedTime at={design.updatedAt} />}
-              {threads.length > 0 && (
-                <Btn
-                  title={(open ? 'Hide chats for ' : 'Show chats for ') + design.name}
-                  className="sb-chat-toggle"
-                  aria-expanded={open}
-                  tabIndex={-1}
-                  onClick={(e) => {
-                    e.stopPropagation()
-                    toggle(!open)
-                  }}
-                >
-                  <ChevronRight className="sb-chevron" aria-hidden="true" />
-                </Btn>
-              )}
-            </>
-          ),
-          expanded: threads.length ? open : undefined,
-          items: () => [
-            { label: 'Rename', Icon: PenLine, run: () => setRenaming(id) },
-            { label: 'New chat', Icon: SquarePen, run: () => newChat(space, design) },
-            ...(threads.length
-              ? [
-                  {
-                    label: open ? 'Hide chats' : 'Show chats',
-                    Icon: MessagesSquare,
-                    run: () => toggle(!open),
-                  },
-                ]
-              : []),
-            {
-              label: 'Move to folder…',
-              Icon: FolderInput,
-              disabled: busy || !canMove,
-              run: () => showMove(item),
-            },
-            '-',
-            { label: 'Delete', Icon: Trash2, danger: true, disabled: busy, run: remove },
-          ],
-          open: () => {
-            showPreview()
-            openDesign(space.id, design.id)
-          },
-          expand: toggle,
-          renameTo: (name) => rename(space.id, 'design', design.id, name),
-          remove,
-          drag: busy || recent ? undefined : item,
-        })}
-        <Branch open={open} label={'Chats for ' + design.name}>
+        <DesignRow
+          {...rowState(designKey(design.id))}
+          folder={space.id}
+          design={design}
+          place={recent ? projectLocation(project) + ' / ' + space.name : ''}
+          open={open}
+          busy={busy}
+          spinning={busy && (!open || replying)}
+        />
+        <Branch open={!!open} label={'Chats for ' + design.name}>
           {() => threads.map((thread) => chatRow(space, thread, recent ? 2 : 3))}
         </Branch>
       </div>

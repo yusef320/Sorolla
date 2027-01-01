@@ -210,12 +210,6 @@
     transition: none;
   }
 }
-.rail .thumb:focus-visible {
-  outline: 2px solid var(--blue);
-  outline-offset: -2px;
-  border-radius: var(--ui-radius);
-}
-
 /* Device mode preserves screen dimensions, keeps interaction at the iframe,
    and allows a full-bleed view from the same preview controls. */
 .preview.sr-stage.sr-phone,

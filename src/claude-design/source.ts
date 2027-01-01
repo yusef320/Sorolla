@@ -26,6 +26,8 @@ export type ProjectFile = {
 export type ClaudeProject = {
   /** The original canvas.json text. */
   index?: string
+  /** Includes the filename fallback when the original index had no title. */
+  importedName?: string
   files: Record<string, ProjectFile>
 }
 
@@ -150,19 +152,35 @@ export function closure(design: Pick<Design, 'frames' | 'claude'>, entry: string
 
 /** A file name Claude accepts, unique within the design. */
 export function componentPath(name: string, taken: Iterable<string>, first = false) {
+  return componentNamer(taken)(name, first)
+}
+
+// Batch exports reserve names as they go. Rebuilding the filename index for
+// each board is expensive, especially on decks with many repeated titles.
+export function componentNamer(taken: Iterable<string>) {
   const used = new Set([...taken].map((p) => p.split('/').pop()!.toLowerCase()))
-  const base =
-    (first
-      ? 'Main'
-      : name
-          .normalize('NFKD')
-          .replace(/\p{M}/gu, '')
-          .replace(/[^A-Za-z0-9]+/g, '-')
-          .replace(/^-+|-+$/g, '')
-          .slice(0, 60)) || 'Screen'
-  let path = base + '.dc.html'
-  for (let n = 2; used.has(path.toLowerCase()); n++) path = base + '-' + n + '.dc.html'
-  return path
+  const suffix = new Map<string, number>()
+  return (name: string, first: boolean) => {
+    const base =
+      (first
+        ? 'Main'
+        : name
+            .normalize('NFKD')
+            .replace(/\p{M}/gu, '')
+            .replace(/[^A-Za-z0-9]+/g, '-')
+            .replace(/^-+|-+$/g, '')
+            .slice(0, 60)) || 'Screen'
+    const key = base.toLowerCase()
+    let n = suffix.get(key) ?? 1
+    let path: string
+    do {
+      path = base + (n === 1 ? '' : '-' + n) + '.dc.html'
+      n++
+    } while (used.has(path.toLowerCase()))
+    suffix.set(key, n)
+    used.add(path.toLowerCase())
+    return path
+  }
 }
 
 export function relative(from: string, to: string) {

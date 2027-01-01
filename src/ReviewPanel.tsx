@@ -1,7 +1,7 @@
 import { InlineError } from './InlineError'
-import { ReviewPreview, ReviewEmpty } from './ReviewPreview'
-import { WorktreeDiff } from './WorktreeDiff'
-import { useEffect, useRef, useState } from 'react'
+import { ReviewPreview, ReviewEmpty, type PreviewPosition } from './ReviewPreview'
+import { WorktreeDiff, type DiffPosition } from './WorktreeDiff'
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type RefObject } from 'react'
 import {
   GitBranch,
   Files,
@@ -21,6 +21,7 @@ import {
 import type { Review } from '../desktop/worktree'
 import { Btn } from './ui'
 import { cleanError } from './store'
+import { implementationTurns } from './review-progress'
 
 export function Reference({
   run,
@@ -125,6 +126,45 @@ export function Reference({
 // destination and credentials every time the user prepares to publish.
 type Edits = { title?: string; body?: string }
 const drafts = new Map<string, Edits>()
+type ReviewTab = 'design' | 'preview' | 'compare' | 'changes'
+type ReviewPlace = {
+  primary: string
+  key: string
+  turn: number
+  tab?: ReviewTab
+  reference: number
+  remote: string
+  diff: RefObject<DiffPosition | undefined>
+  preview: RefObject<PreviewPosition | undefined>
+}
+// Remember UI state per checkout in this window only. Never cache the patch,
+// publication token, connection result or permission to publish.
+const places = new Map<string, ReviewPlace>()
+
+// Before the host starts a publication the backend still reports "ready".
+// Keep this brief lock and its cancellation signal across tab switches.
+type PublicationCheck = { checkout: string; cancelled: boolean; showEditor: () => void }
+const checks = new Map<string, PublicationCheck>()
+const listeners = new Set<() => void>()
+function subscribe(listener: () => void) {
+  listeners.add(listener)
+  return () => {
+    listeners.delete(listener)
+  }
+}
+export function usePublicationCheck(id?: string) {
+  return useSyncExternalStore(subscribe, () => !!id && checks.has(id))
+}
+
+export function lastRepository(run: Review) {
+  if (!run.repositories?.length) return
+  const recent = [...places].findLast(([, place]) => place.primary === run.id)
+  if (!recent) return
+  const [id, place] = recent
+  if (id === run.id || place.turn !== implementationTurns(run)) return
+  const checkout = run.repositories.find((repo) => repo.key === place.key)
+  if (checkout) return { id, key: checkout.key, branch: checkout.branch }
+}
 
 function HostMark({ lab }: { lab: boolean }) {
   if (!lab) return <i className="impl-github" aria-hidden="true" />
@@ -148,6 +188,7 @@ export function ReviewPanel({
   primary = v,
   primaryKey = designKey,
   updatePrimary = update,
+  canStop,
   locked,
   lock,
 }: {
@@ -158,10 +199,14 @@ export function ReviewPanel({
   primary?: Review
   primaryKey?: string
   updatePrimary?: (v: Review) => void
+  canStop: boolean
   locked: boolean
   lock: (busy: boolean) => void
 }) {
-  const [tab, setTab] = useState<'design' | 'preview' | 'compare' | 'changes' | undefined>()
+  const turn = implementationTurns(primary)
+  const [saved] = useState(() => places.get(v.id))
+  const previous = saved?.turn === turn ? saved : undefined
+  const [tab, setTab] = useState<ReviewTab | undefined>(previous?.tab)
   const launch = /^Run (?:an? (?:Web|iOS|Android) preview|the suggested previews for )/.test(
     primary.turns.at(-1)?.prompt ?? '',
   )
@@ -173,10 +218,17 @@ export function ReviewPanel({
         ? 'design'
         : 'preview')
   const changes = current === 'changes'
-  const [reference, selectReference] = useState(0)
+  const [reference, selectReference] = useState(previous?.reference ?? 0)
   const [busy, setBusy] = useState('')
+  const [stopping, setStopping] = useState(false)
   const [error, warn] = useState('')
   const [preparing, setPreparing] = useState(false)
+  // When the user returns during a check, deliver its result to the newly
+  // mounted editor. A subsequent visit must still perform a fresh check.
+  useLayoutEffect(() => {
+    const pending = checks.get(primary.id)
+    if (pending?.checkout === v.id) pending.showEditor = () => setPreparing(true)
+  }, [primary.id, v.id])
   const [edits, setEdits] = useState<Edits>(() => drafts.get(v.id) ?? {})
   const title = edits.title ?? v.requestDraft?.title ?? v.sessionTitle ?? v.title
   const body = edits.body ?? v.requestDraft?.body ?? ''
@@ -185,7 +237,40 @@ export function ReviewPanel({
     if (Object.keys(next).length) drafts.set(v.id, next)
     else drafts.delete(v.id)
   }
-  const [remote, setRemote] = useState('')
+  const [remote, setRemote] = useState(saved?.remote ?? '')
+  const diff = useRef<DiffPosition | undefined>(previous?.diff.current)
+  const preview = useRef<PreviewPosition | undefined>(previous?.preview.current)
+  useLayoutEffect(() => {
+    places.delete(v.id)
+    places.set(v.id, {
+      primary: primary.id,
+      key: designKey,
+      turn,
+      tab,
+      reference,
+      remote: v.repo || v.hasOrigin ? '' : remote,
+      diff,
+      preview,
+    })
+    if (places.size > 32) places.delete(places.keys().next().value!)
+  }, [primary.id, designKey, v.id, v.repo, v.hasOrigin, turn, tab, reference, remote])
+  useEffect(() => {
+    if (!canStop) setStopping(false)
+  }, [canStop])
+  async function stopPublication() {
+    if (stopping) return
+    setStopping(true)
+    const pending = checks.get(primary.id)
+    if (pending) pending.cancelled = true
+    try {
+      // Stop belongs to the shared session, including for a sibling checkout.
+      // Only the original action or its watcher can report the final result.
+      await window.studio.implementationAction(primaryKey, primary.id, 'stop')
+    } catch (e) {
+      warn(cleanError(e))
+      setStopping(false)
+    }
+  }
   async function act(action: string, data = '') {
     if (busy || locked) return false
     setBusy(action)
@@ -196,20 +281,37 @@ export function ReviewPanel({
     const shared = ['capture', 'simulator', 'open-web', 'follow-up'].includes(action)
     let publishing = action === 'publish' || action === 'retry-draft'
     try {
-      if (action === 'open-pr') {
-        const checked = await window.studio.implementationAction(designKey, v.id, 'prepare')
-        if (checked.turns.length !== v.turns.length || checked.repo !== v.repo || checked.base !== v.base)
+      if (action === 'open-pr' || action === 'prepare') {
+        const check = { checkout: v.id, cancelled: false, showEditor: () => setPreparing(true) }
+        checks.set(primary.id, check)
+        listeners.forEach((notify) => notify())
+        let checked: Review
+        try {
+          checked = await window.studio.implementationAction(designKey, v.id, 'prepare')
+          if (check.cancelled) throw Error('Publication cancelled.')
+        } finally {
+          checks.delete(primary.id)
+          listeners.forEach((notify) => notify())
+        }
+        if (
+          checked.id !== v.id ||
+          checked.branch !== v.branch ||
+          checked.turns.length !== v.turns.length ||
+          checked.repo !== v.repo ||
+          checked.base !== v.base
+        )
           throw Error('The review changed. Check the latest changes before opening a pull request.')
         // Keep the editable fallback when GitHub is unavailable or the user
         // has already written a custom title or description.
         if (
+          action === 'prepare' ||
           !checked.reviewId ||
           checked.cli !== 'ready' ||
           checked.remoteError ||
           Object.keys(edits).length
         ) {
           update(checked)
-          setPreparing(true)
+          check.showEditor()
           return true
         }
         data = checked.reviewId
@@ -222,13 +324,17 @@ export function ReviewPanel({
         action,
         data,
       )
+      // Opening a link or folder can finish after a newer progress update.
+      if (['open', 'repository', 'folder', 'open-web', 'simulator'].includes(action)) return true
       if (result.phase === 'published') drafts.delete(result.id)
       if (shared) updatePrimary(result)
       else update(result)
-      if (action === 'prepare') setPreparing(true)
       return true
     } catch (e) {
       if (publishing) update(v)
+      // Starting a check invalidates the previous permission on the host,
+      // even if the user cancels or the check never returns a new result.
+      else if (action === 'prepare' && v.reviewId) update({ ...v, reviewId: undefined })
       warn(cleanError(e))
       return false
     } finally {
@@ -317,6 +423,7 @@ export function ReviewPanel({
         </div>
         <ReviewPreview
           v={primary}
+          position={preview}
           designKey={primaryKey}
           repository={primary.repositories?.length ? v.path.split('/').at(-1) : undefined}
           reference={reference}
@@ -344,6 +451,7 @@ export function ReviewPanel({
                   {!v.hasOrigin && (
                     <input
                       aria-label="GitHub or GitLab repository URL"
+                      maxLength={2048}
                       placeholder="https://github.com/owner/repository"
                       value={remote}
                       disabled={locked}
@@ -370,7 +478,7 @@ export function ReviewPanel({
             {v.incomplete ? (
               <pre>{v.diff}</pre>
             ) : v.diff ? (
-              <WorktreeDiff diff={v.diff} files={v.files} />
+              <WorktreeDiff diff={v.diff} files={v.files} position={diff} />
             ) : (
               <ReviewEmpty
                 pending={running}
@@ -503,14 +611,21 @@ export function ReviewPanel({
             {v.files.length} {v.files.length === 1 ? 'file' : 'files'} · {host}
           </small>
         )}
-        {v.phase === 'publishing' ? (
-          <small role="status">
-            {v.pushed
-              ? 'Checking for an existing request…'
-              : busy === 'open-pr'
-                ? 'Opening pull request…'
-                : 'Publishing to ' + host + '…'}
-          </small>
+        {canStop ? (
+          <>
+            <small role="status">
+              {v.phase !== 'publishing'
+                ? 'Checking repository…'
+                : v.pushed
+                  ? 'Checking for an existing request…'
+                  : busy === 'open-pr'
+                    ? 'Opening pull request…'
+                    : 'Publishing to ' + host + '…'}
+            </small>
+            <Btn title="Stop publication" disabled={stopping} onClick={stopPublication}>
+              {stopping ? 'Stopping…' : 'Stop'}
+            </Btn>
+          </>
         ) : published && v.url ? (
           <>
             {!number && (

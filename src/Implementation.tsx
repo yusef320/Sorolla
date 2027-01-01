@@ -1,9 +1,13 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { original } from 'immer'
 import { codingLaunches, designContext } from './coding-handoff'
 import { codingSource } from './model'
 import { preferences } from './preferences'
+import { folderChatSearch } from './related-chats'
 import type { Review } from '../desktop/worktree'
-import { ReviewPanel, Reference } from './ReviewPanel'
+import { implementationTurns, reviewCursor, type ReviewCursor } from './review-progress'
+import { knownProvider } from './provider-status'
+import { ReviewPanel, Reference, lastRepository, usePublicationCheck } from './ReviewPanel'
 import { PanelsTopLeft, GitBranch, ExternalLink, FolderGit2, RefreshCw } from 'lucide-react'
 import { Setup, FrameStrip, type CodingProject } from './CodingSetup'
 import { effectiveModel, type TurnOptions } from './provider-options'
@@ -11,7 +15,7 @@ import { recentModels, rememberModel } from './recent-models'
 import { Btn } from './ui'
 import type { Chat, Board, Asset } from './model'
 import { publicationURL, type Publication } from './git-host'
-import { renderHTML } from './html'
+import { renderFrames, renderHTML } from './html'
 import { ChatPanel } from './ChatPanel'
 import { QueueDock } from './CommentQueue'
 import {
@@ -67,9 +71,17 @@ function publication(value?: Partial<Publication>, branch?: string): Publication
 }
 
 // A run belongs to its own sidebar thread, even when another design is visible.
-const implementationTurns = (v: Review) => v.turns.filter((turn) => !turn.publication).length
 const watchers = new Map<string, ReturnType<typeof setTimeout>>()
-const views = new Map<string, { show: (value?: Review) => void; warn: (error: string) => void }>()
+type Turn = Review['turns'][number]
+const views = new Map<
+  string,
+  {
+    signal: AbortSignal
+    show: (value?: Review) => void
+    progress: (turn: Turn) => void
+    warn: (error: string) => void
+  }
+>()
 function record(key: string, v: Review, submitted?: string) {
   views.get(key)?.show(v)
   clearTimeout(watchers.get(key))
@@ -80,21 +92,23 @@ function record(key: string, v: Review, submitted?: string) {
     branch,
     publication: pushed ? publication({ host, repo, requestNumber }, branch) : undefined,
   }))
-  const pending =
-    v.phase === 'running' ||
-    v.phase === 'publishing' ||
-    v.repositories?.some((r) => r.phase === 'publishing' || r.phase === 'running')
+  const cursor = reviewCursor(v)
+  const phase = cursor?.phase ?? v.phase
   update((state) => {
     for (const project of state.projects)
       for (const w of project.workspaces) {
         const chat = w.chats.find((c) => c.id === key)
         if (!chat?.coding) continue
+        // A reopened run may have finished writing the last message without
+        // changing phase. Compare saved data without proxying the whole transcript.
+        const saved = original(chat.coding)!
         if (
-          chat.coding.phase === v.phase &&
-          chat.coding.turns?.length === v.turns.length &&
-          chat.coding.publication?.repo === link?.repo &&
-          chat.coding.publication?.requestNumber === link?.requestNumber &&
-          JSON.stringify(chat.coding.repositories) === JSON.stringify(repositories)
+          saved.phase === phase &&
+          saved.branch === v.branch &&
+          saved.turns?.length === v.turns.length &&
+          JSON.stringify(saved.publication) === JSON.stringify(link) &&
+          JSON.stringify(saved.repositories) === JSON.stringify(repositories) &&
+          JSON.stringify(saved.turns) === JSON.stringify(v.turns)
         )
           return
         if (v.sessionTitle) nameSession(w.chats, chat, v.sessionTitle)
@@ -108,7 +122,7 @@ function record(key: string, v: Review, submitted?: string) {
           worktreeOnly: chat.coding.worktreeOnly,
           closed: chat.coding.closed,
           branch: v.branch,
-          phase: v.phase,
+          phase,
           turns: v.turns,
           publication: link,
           repositories,
@@ -117,29 +131,49 @@ function record(key: string, v: Review, submitted?: string) {
       }
   })
   void advanceCodingQueue(key, v, record)
-  if (pending) {
-    // One observer owns both the foreground transcript and background delivery.
-    const poll = async () => {
-      try {
-        const result = await window.studio.implementationReview(key)
-        if (watchers.get(key) !== timer) return
-        watchers.delete(key)
-        if (result && result.id === v.id) record(key, result)
-        else {
-          pauseCodingQueue(key, 'The coding session ended.')
-          views.get(key)?.show(undefined)
-        }
-      } catch {
-        if (watchers.get(key) !== timer) return
-        views.get(key)?.warn('Couldn’t refresh this run. Retrying…')
-        timer = setTimeout(poll, 2500)
-        watchers.set(key, timer)
-      }
-    }
-    let timer = setTimeout(poll, views.has(key) ? 900 : 2500)
-    watchers.set(key, timer)
-  }
+  if (cursor) watch(key, cursor)
 }
+
+// Keep only the cursor alive when switching away from a multi-megabyte patch.
+// Background queues need phase changes but not intermediate transcript copies.
+function watch(key: string, cursor: ReviewCursor) {
+  const delay = () => (views.has(key) ? 250 : 2500)
+  const poll = async () => {
+    try {
+      cursor.statusOnly = !views.has(key)
+      const result = await window.studio.implementationReview(key, cursor)
+      if (watchers.get(key) !== timer) return
+      if (result && 'revision' in result) {
+        if (!cursor.statusOnly) cursor.revision = result.revision
+        const view = views.get(key)
+        if (view) {
+          view.warn('')
+          if (result.turn) view.progress(result.turn)
+        }
+        timer = setTimeout(poll, delay())
+        watchers.set(key, timer)
+        return
+      }
+      watchers.delete(key)
+      if (result && result.id === cursor.id) record(key, result)
+      else {
+        pauseCodingQueue(key, 'The coding session ended.')
+        views.get(key)?.show(undefined)
+      }
+    } catch {
+      if (watchers.get(key) !== timer) return
+      views.get(key)?.warn('Couldn’t refresh this run. Retrying…')
+      timer = setTimeout(poll, 2500)
+      watchers.set(key, timer)
+    }
+  }
+  let timer = setTimeout(poll, delay())
+  watchers.set(key, timer)
+}
+
+// Streaming activity belongs to the chat. The reference viewer and review
+// controls only need to reconcile when the actual review or lock changes.
+const StableReview = memo(ReviewPanel)
 
 export function ImplementationChat({
   project,
@@ -183,7 +217,10 @@ export function ImplementationChat({
   const [fullAccess, setFullAccess] = useState(draft?.fullAccess ?? false)
   const [frame, focus] = useState(draft?.frame ?? boards[selected]?.id)
   const [subset, include] = useState(draft?.included)
-  const included = new Set(boards.filter((b) => !subset || subset.includes(b.id)).map((b) => b.id))
+  const included = useMemo(() => {
+    const ids = subset && new Set(subset)
+    return new Set(boards.filter((b) => !ids || ids.has(b.id)).map((b) => b.id))
+  }, [boards, subset])
   function toggle(id: string) {
     const next = new Set(included)
     if (next.has(id)) next.delete(id)
@@ -196,15 +233,20 @@ export function ImplementationChat({
   const [projects, setProjects] = useState<CodingProject[]>([])
   const { folder, repo } = projects[0] ?? {}
   const [run, setRun] = useState<Review>()
+  const [progress, setProgress] = useState<Turn>()
   const queue = useCodingQueue(designKey)
   const [secondary, selectRepo] = useState<{ key: string; view: Review }>()
   const [pollError, setPollError] = useState('')
   const [checking, check] = useState(!thread.coding?.branch && !!(draft ? draft.folders.length : project))
   useEffect(() => {
-    let stale = false
+    const lifetime = new AbortController()
+    const { signal } = lifetime
     let receivedTurns: number | undefined
     views.set(designKey, {
+      signal,
+      progress: setProgress,
       show(value) {
+        setProgress(undefined)
         setPollError('')
         const turns = value ? implementationTurns(value) : 0
         if (turns !== receivedTurns) selectRepo(undefined)
@@ -217,8 +259,20 @@ export function ImplementationChat({
       try {
         if (thread.coding?.branch) {
           const v = await window.studio.implementationReview(designKey)
-          if (stale || receivedTurns !== undefined) return
-          if (v) record(designKey, v)
+          if (!v || signal.aborted || receivedTurns !== undefined) return
+          const previous = !reviewCursor(v) ? lastRepository(v) : undefined
+          const sibling = previous
+            ? await window.studio.implementationReview(previous.key).catch(() => undefined)
+            : undefined
+          if (signal.aborted || receivedTurns !== undefined) return
+          record(designKey, v)
+          if (
+            previous &&
+            sibling?.id === previous.id &&
+            sibling.branch === previous.branch &&
+            implementationTurns(sibling) === implementationTurns(v)
+          )
+            selectRepo({ key: previous.key, view: sibling })
           return
         }
         const folders: CodingDraft['folders'] = draft?.folders ?? (project ? [{ folder: project }] : [])
@@ -228,14 +282,14 @@ export function ImplementationChat({
             repo: withBase(await window.studio.implementationRepo(folder, designKey), base),
           })),
         )
-        if (stale) return
+        if (signal.aborted) return
         if ((thread.coding?.worktreeOnly || inspected.length > 1) && inspected.some((p) => !p.repo))
           throw Error('Choose an available Git repository to start in a worktree.')
         if (draft || inspected[0]?.repo) setProjects(inspected)
       } catch (e) {
-        if (!stale) warn(cleanError(e))
+        if (!signal.aborted) warn(cleanError(e))
       } finally {
-        if (!stale) {
+        if (!signal.aborted) {
           restore(false)
           check(false)
         }
@@ -243,7 +297,7 @@ export function ImplementationChat({
     }
     void open()
     return () => {
-      stale = true
+      lifetime.abort()
       views.delete(designKey)
     }
   }, [designKey])
@@ -275,19 +329,25 @@ export function ImplementationChat({
       ),
     [agents, info],
   )
-  const activeFrame = Math.max(
-    0,
-    boards.findIndex((b) => b.id === frame),
+  const activeFrame = useMemo(
+    () =>
+      Math.max(
+        0,
+        boards.findIndex((b) => b.id === frame),
+      ),
+    [boards, frame],
   )
   const setFrame = (i: number) => focus(boards[i].id)
   const board = boards[activeFrame]
+  const hasRun = !!run || restoring
   const { reference, previewError } = useMemo(() => {
+    if (hasRun) return {}
     try {
       return { reference: renderHTML(board, assets, false) }
     } catch (error) {
       return { reference: '', previewError: cleanError(error) }
     }
-  }, [board, assets])
+  }, [hasRun, board, assets])
   const [busy, wait] = useState(false)
   const [error, warn] = useState('')
   const [agentError, setAgentError] = useState('')
@@ -387,21 +447,56 @@ export function ImplementationChat({
   async function start(prompt: string) {
     if (!agent || !ready || !folder || busy || checking || !prompt.trim() || !included.size) return
     if (!repo && thread.coding?.worktreeOnly) return
+    const signal = views.get(designKey)?.signal
+    if (!signal) return
     consumed.current = true
     wait(true)
     warn('')
     try {
       const indexes = boards.flatMap((b, i) => (included.has(b.id) ? [i] : []))
-      const frames = indexes.map((i) => renderHTML(boards[i], assets, false))
-      const job = { agent, profile: route?.activeProfile ?? '', model, options, folder, prompt, frames }
+      const before = current()
+      const frames = await renderFrames(
+        indexes.map((i) => boards[i]),
+        assets,
+        signal,
+      )
+      if (signal.aborted) return
+      const account = knownProvider(agent)
+      if (
+        !account?.available ||
+        account.activeProfile !== route?.activeProfile ||
+        (route?.identity && account.identity !== route.identity)
+      )
+        throw Error('The coding account changed. Check the connection and run again.')
+      const { w, c, d, project } = current()
+      if (
+        c.id !== designKey ||
+        d.id !== thread.designId ||
+        d.frames !== boards ||
+        w.data.assets !== assets ||
+        c.draft !== before.c.draft ||
+        w.id !== before.w.id ||
+        project.path !== before.project.path
+      )
+        throw Error('The design or coding chat changed. Check the references and run again.')
+      const settings = preferences()
+      const chatScope = folderChatSearch(w, c, settings) ? w.id : undefined
+      const job = {
+        agent,
+        profile: route?.activeProfile ?? '',
+        model,
+        options,
+        folder,
+        prompt,
+        frames,
+        chatScope,
+      }
       if (repo) {
         const fallback = (thread.name || 'Implement ' + name)
           .replace(/[\r\n\0]/g, ' ')
           .trim()
           .slice(0, 180)
-        const { w, c, d } = current()
-        if (c.id !== designKey || d.id !== thread.designId) throw Error('Reopen the coding chat to start.')
-        const source = preferences().includeHistory ? codingSource(w, c) : undefined
+        const source = settings.includeHistory ? codingSource(w, c) : undefined
         const started = await window.studio.startImplementation({
           designContext: designContext(d, included, source),
           ...job,
@@ -426,6 +521,7 @@ export function ImplementationChat({
       await window.studio.implement(job, designKey)
       if (current().c.id === designKey) close()
     } catch (e) {
+      if (signal.aborted) return
       void refresh()
       warn(cleanError(e))
     } finally {
@@ -474,12 +570,20 @@ export function ImplementationChat({
     }
   }
   const readOnly = restoring || archived || !!(run && publishing(run))
-  const running = run?.phase === 'running' || !!run?.repositories?.some((repo) => repo.phase === 'running')
+  const activePhase = run && reviewCursor(run)?.phase
+  const running = activePhase === 'running'
   const waiting = running || !!queue
-  const locked = busy || !!queue?.sending
-  function receive(value: Review) {
-    record(designKey, value)
-  }
+  // Reopening a chat clears local button state, but a publication in a
+  // sibling checkout still owns the shared review until polling completes.
+  const checkingPublication = usePublicationCheck(run?.id)
+  const canStopPublication = checkingPublication || activePhase === 'publishing'
+  const locked = busy || !!queue?.sending || canStopPublication
+  const receive = useCallback(
+    (value: Review) => {
+      record(designKey, value)
+    },
+    [designKey],
+  )
   const reviewKey = secondary?.key ?? designKey
   async function inspectReview(key: string) {
     if (busy || key === reviewKey) return
@@ -499,35 +603,47 @@ export function ImplementationChat({
       wait(false)
     }
   }
-  function receiveSecondary(view: Review) {
-    if (!run || !secondary) return
-    selectRepo({ key: secondary.key, view })
-    const { phase, branch, pushed, requestNumber, host, repo, files } = view
-    receive({
-      ...run,
-      turns: view.turns,
-      repositories: run.repositories?.map((item) =>
-        item.key === secondary.key
-          ? { ...item, phase, branch, pushed, requestNumber, host, repo, files: files.length }
-          : item,
-      ),
-    })
-  }
+  const receiveSecondary = useCallback(
+    (view: Review) => {
+      if (!run || !secondary) return
+      selectRepo({ key: secondary.key, view })
+      const { phase, branch, pushed, requestNumber, host, repo, files } = view
+      receive({
+        ...run,
+        turns: view.turns,
+        repositories: run.repositories?.map((item) =>
+          item.key === secondary.key
+            ? { ...item, phase, branch, pushed, requestNumber, host, repo, files: files.length }
+            : item,
+        ),
+      })
+    },
+    [receive, run, secondary],
+  )
   async function interact(action: 'follow-up' | 'stop', prompt?: string) {
-    if (!run || busy) return
+    if (!run || (action !== 'stop' && (busy || canStopPublication))) return
     if (action === 'follow-up' && prompt && waiting) {
       queueCodingMessage(designKey, run, prompt)
       return
     }
     if (action === 'stop') pauseCodingQueue(designKey, 'Agent stopped. Resume when ready.')
-    wait(true)
+    if (!busy) wait(true)
     warn('')
     try {
-      record(designKey, await window.studio.implementationAction(designKey, run.id, action, prompt), prompt)
+      const { w, c } = current()
+      const chatScope =
+        action === 'follow-up' && c.id === designKey && folderChatSearch(w, c, preferences())
+          ? w.id
+          : undefined
+      record(
+        designKey,
+        await window.studio.implementationAction(designKey, run.id, action, prompt, chatScope),
+        prompt,
+      )
     } catch (e) {
       warn(cleanError(e))
     } finally {
-      wait(false)
+      if (!busy) wait(false)
     }
   }
   const setup = !run && !saved?.branch && (
@@ -605,6 +721,8 @@ export function ImplementationChat({
           rename={rename}
           coding={{
             turns: run?.turns ?? saved?.turns ?? [],
+            progress,
+            publishing: activePhase === 'publishing',
             setup,
             connection: setup && (busy || !ready || providerError) ? connection : undefined,
             controls,
@@ -615,7 +733,11 @@ export function ImplementationChat({
             error: error || pollError,
             newChat,
             running,
-            disabled: busy || readOnly || (!run && (checking || !included.size || !folder || !ready)),
+            disabled:
+              busy ||
+              checkingPublication ||
+              readOnly ||
+              (!run && (checking || !included.size || !folder || !ready)),
             label: waiting
               ? 'Queue message'
               : run
@@ -639,7 +761,7 @@ export function ImplementationChat({
                   <Btn
                     key={item.key}
                     title={'Review ' + item.name}
-                    disabled={locked || run.phase === 'running' || run.phase === 'publishing'}
+                    disabled={locked || running}
                     aria-pressed={reviewKey === item.key}
                     onClick={() => void inspectReview(item.key)}
                   >
@@ -656,7 +778,7 @@ export function ImplementationChat({
                 ))}
               </div>
             )}
-            <ReviewPanel
+            <StableReview
               key={reviewKey + '-' + implementationTurns(run)}
               run={secondary?.view ?? run}
               designKey={reviewKey}
@@ -665,6 +787,7 @@ export function ImplementationChat({
               primaryKey={designKey}
               updatePrimary={receive}
               update={secondary ? receiveSecondary : receive}
+              canStop={canStopPublication}
               locked={locked}
               lock={wait}
             />
@@ -704,14 +827,16 @@ export function ImplementationChat({
                 )
               )}
             </div>
-            <Reference
-              run={{ id: designKey, references: sizes }}
-              designKey={designKey}
-              source={reference}
-              sourceError={previewError}
-              selected={activeFrame}
-              onSelect={setFrame}
-            />
+            {!restoring && (
+              <Reference
+                run={{ id: designKey, references: sizes }}
+                designKey={designKey}
+                source={reference}
+                sourceError={previewError}
+                selected={activeFrame}
+                onSelect={setFrame}
+              />
+            )}
             {!archived && !restoring && count > 1 && (
               <FrameStrip
                 boards={boards}

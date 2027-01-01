@@ -1,4 +1,5 @@
 import test from 'node:test'
+import { library } from './fixtures/library-worker.mjs'
 import assert from 'node:assert/strict'
 import { build } from 'esbuild'
 import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
@@ -17,6 +18,14 @@ async function load(entry) {
   })
   return import('data:text/javascript;base64,' + Buffer.from(outputFiles[0].contents).toString('base64'))
 }
+
+test('Folder imports reject duplicate paths and keep matching names in separate folders', async () => {
+  const { readFolder } = await load('src/claude-design/folder.ts')
+  const file = (name, relative) => Object.assign(new File(['<h1>Page</h1>'], name), { relative })
+  await assert.rejects(readFolder([file('Café.html'), file('Cafe\u0301.html')]), /same path/)
+  const { files } = await readFolder([file('a.html', 'one/a.html'), file('a.html', 'two/a.html')])
+  assert.deepEqual([...files.keys()], ['one/a.html', 'two/a.html'])
+})
 
 test('replies wrapped in prose, fences or raw line breaks still yield their object', async () => {
   const { readAnswer, partialAnswer } = await load('src/answer-json.ts')
@@ -41,12 +50,41 @@ test('replies wrapped in prose, fences or raw line breaks still yield their obje
   assert.equal(partialAnswer('{"edits":[{"id":"a"'), '')
 })
 
+test('A complete edit inside an incomplete or multi-part reply is never applied on its own', async () => {
+  const { readAnswer } = await load('src/answer-json.ts')
+  const edit = JSON.stringify({ answer: 'Updated', edits: [{ frame: 'home', id: 'hero', text: 'Tide' }] })
+  for (const text of [
+    '[' + edit,
+    '{"result":' + edit,
+    '[{"draft":true},' + edit,
+    '[' + edit + ',{"answer":"More","edits":[',
+    'Here you go.\n```json\n[\n  ' + edit + ',',
+  ])
+    assert.throws(() => readAnswer(text), /cut off/)
+  assert.throws(() => readAnswer('[' + edit + ',' + edit + ']'), /single reply/)
+  assert.throws(() => readAnswer(edit + '\n' + edit), /single reply/)
+  assert.deepEqual(readAnswer('[Draft] ' + edit).value, JSON.parse(edit))
+})
+
 test('Draft progress uses structural frame names and send-time positions only', async () => {
-  const { outputStage } = await load('src/output-stage.ts')
+  const { outputStage, stageReader } = await load('src/output-stage.ts')
   const active = { unit: 'slide', ids: ['a', 'b', 'c', 'd', 'e'] }
   const fake = JSON.stringify('Use "frames":[{"name":"Hidden"}]')
   const raw = '{"answer":' + fake + ',"revision":{"frames":[{"id":"c","name":"A \\"Title\\"","html":' + fake
   assert.equal(outputStage(raw, active).frameName, 'A "Title"')
+  const incremental = stageReader()
+  for (const message of [
+    raw,
+    raw.replace('Title', 'Changed'),
+    'unstructured',
+    '{"create":{"frames":[{"name":"Next"}]}}',
+    '{'.repeat(100),
+  ]) {
+    for (let i = 1; i <= message.length; i++) {
+      const partial = message.slice(0, i)
+      assert.deepEqual(incremental(partial, active), outputStage(partial, active))
+    }
+  }
   assert.equal(outputStage(raw, active).amount, 'Slide 3 of 5')
   assert.equal(outputStage(raw + '},{"id":"a","name":"Unfinished', active).frameName, '')
   assert.equal(outputStage(raw + '},{"name":"New"}', active).amount, 'Frame 2')
@@ -121,12 +159,30 @@ test('a design that leaves a folder takes its undo steps with it', async () => {
   assert.equal(forget(left, 'a'), left)
 })
 
+test('native imports preserve design bytes and apply image and size limits', async (t) => {
+  const { readImport } = await load('desktop/import-file.ts')
+  const dir = mkdtempSync(join(tmpdir(), 'sorolla-import-'))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const bytes = Buffer.from([0, 1, 0x80, 0xfe, 0xff])
+  const image = join(dir, 'File.JPG')
+  const html = join(dir, 'File.html')
+  writeFileSync(image, bytes)
+  writeFileSync(html, Buffer.alloc(3 * 1024 * 1024 + 1))
+  const design = await readImport(image, false)
+  assert.equal(design.name, 'File.JPG')
+  assert.deepEqual(design.data, bytes)
+  assert.equal((await readImport(image, true)).data, 'data:image/jpeg;base64,' + bytes.toString('base64'))
+  await assert.rejects(readImport(html, false), /under 3 MB/)
+  await assert.rejects(readImport(html, true), /Unsupported image/)
+  await assert.rejects(readImport(dir, false), /regular file/)
+})
+
 test('a damaged library opens its backup and never overwrites it', async (t) => {
   const { loadLibrary, saveLibrary } = await load('desktop/library.ts')
   const dir = mkdtempSync(join(tmpdir(), 'sorolla-library-'))
   t.after(() => rmSync(dir, { recursive: true, force: true }))
   const file = join(dir, 'studio.json')
-  const state = (name) => JSON.stringify({ version: 1, projects: [{ name }] })
+  const state = (name) => library({ name })
   assert.deepEqual(loadLibrary(file), { data: null })
   saveLibrary(file, state('first'))
   saveLibrary(file, state('second é'))

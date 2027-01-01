@@ -25,7 +25,9 @@ await withStudio(async ({ page, click, turns, button, addExample }) => {
         const button = group.querySelector('button')
         const icon = getComputedStyle(button.querySelector('svg'))
         return {
-          surface: [surface.backgroundColor, surface.borderRadius, surface.boxShadow, surface.height],
+          surface: [surface.backgroundColor, surface.boxShadow],
+          radius: surface.borderRadius,
+          height: parseFloat(surface.height),
           button: [getComputedStyle(button).height, getComputedStyle(button).borderRadius],
           icon: [icon.width, icon.height, icon.strokeWidth],
         }
@@ -49,6 +51,7 @@ await withStudio(async ({ page, click, turns, button, addExample }) => {
       })
       return {
         selection: tools(t.querySelector('.selected-tools')),
+        actions: tools(t.querySelector('.workspace-controls')),
         palette: tools(t.closest('main').querySelector('.toolbar.palette')),
         width: m.width,
         items,
@@ -59,7 +62,10 @@ await withStudio(async ({ page, click, turns, button, addExample }) => {
     if (result.overflow > 0 || result.rows.length !== 1 || result.items.some((i) => !i.hit))
       console.log('BAD', result)
     assert.ok(result.overflow <= 0)
-    assert.deepEqual(result.selection, result.palette)
+    assert.deepEqual(result.selection, result.actions)
+    assert.deepEqual(result.actions.surface, result.palette.surface)
+    assert.deepEqual(result.actions.icon, result.palette.icon)
+    assert.ok(result.actions.height <= 36)
     assert.equal(result.rows.length, 1)
     assert.ok(result.items.every((i) => i.hit))
     return result.width
@@ -89,6 +95,18 @@ await withStudio(async ({ page, click, turns, button, addExample }) => {
     await page.setViewportSize(desktop)
   }
   await page.waitForTimeout(250)
+  const slides = page.locator('.rail .thumb')
+  await slides.first().press('ArrowDown')
+  const selected = page.locator('.rail .thumb.current:focus-visible')
+  await selected.waitFor()
+  assert.deepEqual(
+    await selected.evaluate((row) =>
+      [row, row.querySelector(':scope > div')].map((el) => getComputedStyle(el).outlineStyle),
+    ),
+    ['none', 'solid'],
+  )
+  await selected.press('Home')
+  await slides.first().locator('iframe').contentFrame().locator('h1').first().waitFor()
   await pick('h1')
   await button('Selection properties', top).waitFor()
   await widths()
