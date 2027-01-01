@@ -78,7 +78,9 @@ async function firstLaunch({ page, click, button, shot, saved, reply, turns }) {
   await idea.fill('')
   assert.equal(await start.getAttribute('data-painting'), firstPainting)
   assert.ok(
-    await start.evaluate((el) => getComputedStyle(el, '::before').backgroundImage.includes('data:image/')),
+    await start.evaluate((el) =>
+      getComputedStyle(el, '::before').backgroundImage.includes('Sorolla-' + el.dataset.painting + '.jpg'),
+    ),
   )
   assert.equal(await start.locator('.cp-suggestions, .design-ideas, .start-examples').count(), 0)
   assert.equal(await idea.inputValue(), '')
@@ -195,7 +197,9 @@ async function dialogFlow({ page, click, button, shot, saved, reply, turns }) {
   assert.ok(Math.abs(box.y + box.height / 2 - bounds.height / 2 - 48) < 16)
   assert.equal(bounds.height, page.viewportSize().height)
   assert.ok(
-    await dialog.evaluate((el) => getComputedStyle(el, '::before').backgroundImage.includes('data:image/')),
+    await dialog.evaluate((el) =>
+      getComputedStyle(el, '::before').backgroundImage.includes('Sorolla-' + el.dataset.painting + '.jpg'),
+    ),
   )
   await shot('new-design')
   assert.equal(await dialog.getByRole('button', { name: 'Suggest a design' }).count(), 0)

@@ -2,7 +2,7 @@ import { AgentMark } from './AgentMark'
 import { agentCommand, delegation, harnesses } from './subagents'
 import { Mark, useProviderInfo } from './HarnessMark'
 import { harnessLabel, isMetered } from './provider-options'
-import { useEffect, useRef, useState, type DragEvent } from 'react'
+import { useEffect, useRef, useState, useSyncExternalStore, type DragEvent } from 'react'
 import {
   Paperclip,
   Ellipsis,
@@ -31,7 +31,15 @@ import { inferMedia } from './media-types'
 import { uid } from './html'
 import { useDB, current, fail, notice, cleanError } from './store'
 import { thread, running } from './dispatch'
-import { filePreview, readAttachment, referenceImage, attach, references, accepted } from './attachments'
+import {
+  filePreview,
+  readAttachment,
+  referenceImage,
+  attach,
+  references,
+  accepted,
+  attachmentBusy,
+} from './attachments'
 import type { Attachment, Asset, ClipReference, FilePreview } from './model'
 
 const languages = [
@@ -154,23 +162,38 @@ export function useVoice(
   return { active, start, panel }
 }
 
+// File reads outlive the panel when a user closes it or changes chats.
+const pendingReads = new Set<string>()
+const readListeners = new Set<() => void>()
+function subscribeReads(listener: () => void) {
+  readListeners.add(listener)
+  return () => {
+    readListeners.delete(listener)
+  }
+}
 export function useAttachments(chatId: string, disabled: boolean) {
-  const [reading, load] = useState('')
+  const reading = useSyncExternalStore(subscribeReads, () => pendingReads.has(chatId))
   const [over, setOver] = useState(false)
   const input = useRef<HTMLInputElement>(null)
-  async function read(files: File[]) {
-    if (!files.length || disabled || reading) return
-    if (files.length + (current().c.attachments ?? []).length > 4)
+  async function read(files: File[], onAccept?: () => void) {
+    if (!files.length || disabled) return
+    const { w, c, d } = current()
+    if (c.id !== chatId) return
+    if (pendingReads.has(chatId)) return notice(attachmentBusy)
+    onAccept?.()
+    if (files.length + (c.attachments ?? []).length > 4)
       return notice('Attach up to four files or frames at once.')
-    load(chatId)
+    pendingReads.add(chatId)
+    readListeners.forEach((notify) => notify())
     try {
       const added: Attachment[] = []
       for (const file of files) added.push(await readAttachment(file))
-      attach(chatId, added)
+      attach({ folder: w.id, chat: chatId, design: d.id }, added)
     } catch (e) {
       fail(e)
     } finally {
-      load('')
+      pendingReads.delete(chatId)
+      readListeners.forEach((notify) => notify())
     }
   }
   const drop = {
@@ -193,7 +216,7 @@ export function useAttachments(chatId: string, disabled: boolean) {
   return {
     drop,
     over,
-    reading: reading === chatId,
+    reading,
     read,
     pick: () => input.current?.click(),
     field: (

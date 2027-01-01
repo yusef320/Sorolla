@@ -98,7 +98,11 @@ function useSpace() {
   const [space, set] = useState({ w: 0, h: 0 })
   useLayoutEffect(() => {
     const el = ref.current!
-    const resize = () => set({ w: el.clientWidth, h: el.clientHeight })
+    const resize = () => {
+      const w = el.clientWidth,
+        h = el.clientHeight
+      set((prev) => (prev.w === w && prev.h === h ? prev : { w, h }))
+    }
     resize()
     const ro = new ResizeObserver(resize)
     ro.observe(el)
@@ -240,70 +244,6 @@ export function addLayer(b: Board, markup: string, at?: Point) {
   b.html = doc.documentElement.outerHTML
   return id
 }
-// A weak cache alone retains every visited page while its board is in the
-// library. Keep recent rendered markup within a budget, keyed by HTML plus
-// only the @asset(...) entries actually referenced by that frame so adding an
-// unrelated asset never invalidates hundreds of cached boards.
-const cacheLimit = 48 * 1024 * 1024 // UTF-16 code units
-const cacheEntries = 256
-const recentPages = new Map<string, string>()
-let pageSize = 0
-const assetLookup = new WeakMap<Asset[], Map<string, Asset>>()
-const assetVersion = new WeakMap<Asset, number>()
-let nextAssetVersion = 1
-
-function assetSignature(html: string, assets: Asset[]) {
-  if (!html.includes('@asset(')) return ''
-  let map = assetLookup.get(assets)
-  if (!map) {
-    map = new Map(assets.map((a) => [a.id, a]))
-    assetLookup.set(assets, map)
-  }
-  const refs: string[] = []
-  const seen = new Set<string>()
-  const pattern = /@asset\(([\w-]+)\)/g
-  let match: RegExpExecArray | null
-  while ((match = pattern.exec(html))) {
-    const id = match[1]
-    if (seen.has(id)) continue
-    seen.add(id)
-    const asset = map.get(id)
-    if (!asset) {
-      refs.push(id + ':0')
-      continue
-    }
-    let ver = assetVersion.get(asset)
-    if (!ver) {
-      ver = nextAssetVersion++
-      assetVersion.set(asset, ver)
-    }
-    refs.push(id + ':' + ver)
-  }
-  return refs.length ? '\0' + refs.join(',') : ''
-}
-
-function pageHTML(b: Board, assets: Asset[]) {
-  const sig = assetSignature(b.html, assets)
-  const key = sig ? b.html + sig : b.html
-  const cached = recentPages.get(key)
-  if (cached !== undefined) {
-    recentPages.delete(key)
-    recentPages.set(key, cached)
-    return cached
-  }
-  const html = renderHTML(b, assets)
-  const size = key.length + html.length
-  if (size > cacheLimit) return html
-  while (pageSize + size > cacheLimit || recentPages.size >= cacheEntries) {
-    const [old, value] = recentPages.entries().next().value!
-    pageSize -= old.length + value.length
-    recentPages.delete(old)
-  }
-  pageSize += size
-  recentPages.set(key, html)
-  return html
-}
-
 function guidesEqual(a: Guide[], b: Guide[]) {
   if (a === b) return true
   if (a.length !== b.length) return false
@@ -349,19 +289,27 @@ export const FrameView = memo(function FrameView({
   load?: (doc: Document) => void
   preview?: boolean
 }) {
-  const html = useMemo(() => pageHTML(b, assets), [b.html, assets])
+  const html = useMemo(() => renderHTML(b, assets), [b.html, assets])
   const displayed = useRef(b.id)
+  const previous = useRef({ id: b.id, source: b.html, html })
   const frame = useRef<HTMLIFrameElement>(null)
   const scrolled = useRef({ top: 0, left: 0 })
   // An edit replaces srcdoc. The outgoing page is still here on commit, so
   // keep the reader's place in a long page instead of jumping to the top.
   useLayoutEffect(() => {
-    const page = frame.current?.contentDocument?.documentElement
+    const iframe = frame.current
+    const page = iframe?.contentDocument?.documentElement
     scrolled.current =
       page && displayed.current === b.id
         ? { top: page.scrollTop, left: page.scrollLeft }
         : { top: 0, left: 0 }
-  }, [html])
+    // Duplicated slides and edits stripped by sanitization can produce the
+    // same srcdoc. React skips that write, leaving hit testing on the old
+    // page identity. Keep the iframe but request the missing navigation.
+    const last = previous.current
+    if (iframe && last.html === html && (last.id !== b.id || last.source !== b.html)) iframe.srcdoc = html
+    previous.current = { id: b.id, source: b.html, html }
+  }, [html, b.id, b.html])
   return (
     <iframe
       ref={frame}
@@ -422,6 +370,8 @@ export const Artwork = memo(function Artwork({ b, assets }: { b: Board; assets: 
   )
 })
 type Motion = { time: number; playing: boolean }
+type BoardOptions = Omit<Props, 'b' | 'reset' | 'focus'> & { b?: Board }
+type Gestures = { pan: (e: Pointer) => void; marquee: (e: Pointer, frame?: Board) => void }
 const BoardView = memo(function BoardView({
   p,
   tool,
@@ -429,36 +379,39 @@ const BoardView = memo(function BoardView({
   view,
   liveViewRef,
   commitView,
-  pan,
+  gestures,
+  snap,
+  showPins,
+  guides,
   motion,
   pinOffset,
   positions,
   measuring,
   context,
-  marquee,
   live,
   onPromote,
 }: {
-  p: Props
+  p: BoardOptions
   tool: Tool
   b: Board
   view: View
   liveViewRef: MutableRefObject<View>
   commitView: () => void
-  pan: (e: Pointer) => void
+  gestures: MutableRefObject<Gestures>
+  snap: number
+  showPins: boolean
+  guides: boolean
   motion: Motion
   pinOffset: number
   positions: Map<string, Point>
   measuring: boolean
   context: (value: LayerContext) => void
-  marquee: (e: Pointer, frame?: Board) => void
   live: boolean
   onPromote: (id: string) => void
 }) {
   const { d, assets, select, selection, action } = p
   const shape = Object.hasOwn(shapeClip, p.shape) ? p.shape : 'rectangle'
   const stroke = clamp(p.stroke ?? 5, 0.5, 128)
-  const { snap, showPins, guides } = usePreferences()
   const align = (n: number) => Math.round(n / snap) * snap
   const boardRef = useRef<HTMLDivElement>(null)
   const surface = useRef<HTMLDivElement>(null)
@@ -514,7 +467,7 @@ const BoardView = memo(function BoardView({
       if (x || y) positions.set(b.id, { x, y })
     }
   }, [doc, b.id, positions, d.kind])
-  const active = b.id === p.b.id,
+  const active = b.id === p.b?.id,
     selected = selection?.frame === b.id ? selection.id : ''
   const [trail, navigate] = useState<{ id: string; hash: string }[]>([])
   const step = trail.at(-1)
@@ -757,7 +710,7 @@ const BoardView = memo(function BoardView({
     )
   }
   function start(e: Pointer) {
-    if (tool === 'pan' || e.button === 1 || e.buttons === 4) return pan(e)
+    if (tool === 'pan' || e.button === 1 || e.buttons === 4) return gestures.current.pan(e)
     if (e.button || tool === 'frame') return
     commitView()
     if (!live) {
@@ -776,7 +729,7 @@ const BoardView = memo(function BoardView({
     const root = el === doc.body
     if (tool === 'select') {
       if (root) {
-        marquee(e, b)
+        gestures.current.marquee(e, b)
         return
       }
       const next = e.metaKey ? [id] : groupIds(doc, id)
@@ -938,7 +891,8 @@ const BoardView = memo(function BoardView({
     }
   }
   function frame(e: Pointer) {
-    if ((e.target as Element).closest('button,input') || e.button) return
+    // Let canvas panning start on captions too, without moving the board.
+    if (tool === 'pan' || e.button || e.ctrlKey || (e.target as Element).closest('button,input')) return
     e.stopPropagation()
     onPromote(b.id)
     select(b.id)
@@ -986,7 +940,8 @@ const BoardView = memo(function BoardView({
     height: b.h * z,
   }
   function ruler() {
-    if (!measuring || !guides || tool !== 'select' || !hover || (!selection && !p.inspect)) return []
+    if (!p.b || !measuring || !guides || tool !== 'select' || !hover || (!selection && !p.inspect))
+      return []
     const world = (frame: Board, layer?: Element | null) => {
       const box = layer ? layerBox(layer) : { x: 0, y: 0, w: frame.w, h: frame.h }
       return linear(d) ? box : { ...box, x: frame.x + box.x, y: frame.y + box.y }
@@ -1364,8 +1319,9 @@ const BoardView = memo(function BoardView({
 })
 // Where someone left each canvas. Fitted views are recomputed, not stored.
 const MAX_PLACES = 64
-const places = new Map<string, { view: View; w: number; h: number }>()
-function rememberPlace(id: string, value: { view: View; w: number; h: number }) {
+type CanvasPlace = { view: View; w: number; h: number; minZoom: number }
+const places = new Map<string, CanvasPlace>()
+function rememberPlace(id: string, value: CanvasPlace) {
   places.delete(id)
   if (places.size >= MAX_PLACES) {
     const oldest = places.keys().next().value
@@ -1375,7 +1331,7 @@ function rememberPlace(id: string, value: { view: View; w: number; h: number }) 
 }
 
 export const Canvas = memo(function Canvas(p: Props) {
-  const { grid } = usePreferences()
+  const { grid, snap, showPins, guides } = usePreferences()
   const { ref, w, h } = useSpace()
   const { d, b, tool, select, reset, focus } = p
   const [view, setView] = useState<View>({ x: 0, y: 0, z: 0.5 })
@@ -1393,11 +1349,14 @@ export const Canvas = memo(function Canvas(p: Props) {
   const worldRef = useRef<HTMLDivElement>(null)
   const gridRef = useRef<HTMLDivElement>(null)
   const lassoRef = useRef<HTMLDivElement>(null)
+  const sizeRef = useRef({ w, h })
+  sizeRef.current = { w, h }
   const liveViewRef = useRef<View>(view)
   const committedViewRef = useRef<View>(view)
+  const coverage = useRef({ complete: false, zoomLimit: 2 })
   const cameraRafRef = useRef(0)
   const settleTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
-  const lastZoomPercentRef = useRef(Math.round(view.z * 100))
+  const lastZoomPercentRef = useRef<number>(undefined)
 
   const applyCameraTransform = useCallback((lv: View) => {
     const gridEl = gridRef.current
@@ -1428,36 +1387,49 @@ export const Canvas = memo(function Canvas(p: Props) {
     clearTimeout(settleTimerRef.current)
     settleTimerRef.current = undefined
     const lv = liveViewRef.current
-    const cv = committedViewRef.current
-    if (lv.x === cv.x && lv.y === cv.y && lv.z === cv.z) return
-    setView(lv)
+    // Consecutive zoom commands can cancel each other before React paints.
+    // Compare with the last queued camera, not just the last painted one.
+    setView((prev) => (lv.x === prev.x && lv.y === prev.y && lv.z === prev.z ? prev : lv))
+  }, [])
+
+  const publishZoom = useCallback((z: number) => {
+    const pct = z < 0.01 ? Number((z * 100).toPrecision(2)) : Math.round(z * 100)
+    if (pct === lastZoomPercentRef.current) return
+    lastZoomPercentRef.current = pct
+    window.dispatchEvent(new CustomEvent('canvas-zoom-changed', { detail: pct }))
   }, [])
 
   const scheduleCamera = useCallback(
     (next: View, immediateCommit = false) => {
       liveViewRef.current = next
-      const pct = Math.round(next.z * 100)
-      if (pct !== lastZoomPercentRef.current) {
-        lastZoomPercentRef.current = pct
-        window.dispatchEvent(new CustomEvent('canvas-zoom-changed', { detail: pct }))
-      }
-      if (!cameraRafRef.current) {
-        cameraRafRef.current = requestAnimationFrame(() => {
-          cameraRafRef.current = 0
-          applyCameraTransform(liveViewRef.current)
-        })
-      }
-      const cv = committedViewRef.current
-      const panDist = Math.hypot(next.x - cv.x, next.y - cv.y)
-      const zoomRatio = cv.z ? next.z / cv.z : 1
-      if (immediateCommit || panDist > 220 || zoomRatio < 0.65 || zoomRatio > 1.55) {
+      if (immediateCommit) {
+        applyCameraTransform(next)
+        publishZoom(next.z)
         commitLiveView()
         return
       }
       clearTimeout(settleTimerRef.current)
       settleTimerRef.current = setTimeout(commitLiveView, 90)
+      if (cameraRafRef.current) return
+      cameraRafRef.current = requestAnimationFrame(() => {
+        cameraRafRef.current = 0
+        const current = liveViewRef.current
+        applyCameraTransform(current)
+        publishZoom(current.z)
+        // A pinch around the pointer moves the origin even if every newly
+        // visible pixel was already mounted. Reconcile only as we approach
+        // the edge of the mounted area, or need a sharper level of detail.
+        const prev = committedViewRef.current
+        const ratio = current.z / prev.z
+        const left = current.x - prev.x * ratio
+        const top = current.y - prev.y * ratio
+        const { w, h } = sizeRef.current
+        const exposed = Math.max(left, top, w * (1 - ratio) - left, h * (1 - ratio) - top)
+        const { complete, zoomLimit } = coverage.current
+        if ((!complete && exposed > 220 * ratio) || ratio > zoomLimit || ratio < 0.5) commitLiveView()
+      })
     },
-    [applyCameraTransform, commitLiveView],
+    [applyCameraTransform, commitLiveView, publishZoom],
   )
 
   useLayoutEffect(() => {
@@ -1506,17 +1478,19 @@ export const Canvas = memo(function Canvas(p: Props) {
     }
     return map
   }, [d.frames])
-  const single = linear(d),
-    all = useMemo(() => {
-      const frames = single ? [b] : d.frames
-      return devicesAllowed(d.kind) ? frames.map(phoneViewport) : frames
-    }, [single, b, d.frames, d.kind])
+  const single = linear(d)
+  const source = single ? b : d.frames
+  const all = useMemo(() => {
+    const frames = Array.isArray(source) ? source : [source]
+    return devicesAllowed(d.kind) ? frames.map(phoneViewport) : frames
+  }, [source, d.kind])
   const notes = useMemo(
     () => (single ? [] : (d.canvasNotes ?? canvasAnnotations(d.claude?.index))),
     [single, d.canvasNotes, d.claude?.index],
   )
   const noteLayer = useRef<HTMLDivElement>(null)
   const minZoom = d.claude?.index ? 0.01 : 0.05
+  const zoomFloor = useRef<number>(minZoom)
   const devices = useMemo(
     () =>
       all
@@ -1528,8 +1502,6 @@ export const Canvas = memo(function Canvas(p: Props) {
   // Set once someone pans or zooms. Until then the canvas stays fitted.
   const moved = useRef(false)
   const placed = useRef<{ w: number; h: number; key: string }>(undefined)
-  const sizeRef = useRef({ w, h })
-  sizeRef.current = { w, h }
   const toolRef = useRef(tool)
   toolRef.current = tool
   const spaceRef = useRef(space)
@@ -1541,16 +1513,24 @@ export const Canvas = memo(function Canvas(p: Props) {
       const v = liveViewRef.current
       const cx = x ?? sizeRef.current.w / 2
       const cy = y ?? sizeRef.current.h / 2
-      const z = clamp(factor * v.z, minZoom, 4)
+      const z = clamp(factor * v.z, zoomFloor.current, 4)
       scheduleCamera({ z, x: cx + ((v.x - cx) * z) / v.z, y: cy + ((v.y - cy) * z) / v.z }, immediate)
     },
-    [scheduleCamera, minZoom],
+    [scheduleCamera],
   )
 
-  useEffect(() => {
-    if (moved.current && w) rememberPlace(d.id, { view, w, h })
-    else places.delete(d.id)
-  }, [d.id, view, w, h])
+  // Capture the live camera on departure, including a gesture that has not
+  // settled. The first render of the returning tab still has zero dimensions
+  // and must not clear its saved position before the canvas is measured.
+  useLayoutEffect(() => {
+    return () => {
+      const size = placed.current
+      if (!size) return
+      if (moved.current)
+        rememberPlace(d.id, { view: liveViewRef.current, w: size.w, h: size.h, minZoom: zoomFloor.current })
+      else places.delete(d.id)
+    }
+  }, [d.id])
 
   useLayoutEffect(() => {
     if (!w || !h) return
@@ -1563,20 +1543,18 @@ export const Canvas = memo(function Canvas(p: Props) {
       liveViewRef.current = next
       committedViewRef.current = next
       setView(next)
-      const pct = Math.round(next.z * 100)
-      if (pct !== lastZoomPercentRef.current) {
-        lastZoomPercentRef.current = pct
-        window.dispatchEvent(new CustomEvent('canvas-zoom-changed', { detail: pct }))
-      }
+      publishZoom(next.z)
     }
     if (last) {
       // Opening a panel or resizing the window keeps the zoom and the center.
       moved.current = true
+      if (saved) zoomFloor.current = saved.minZoom
       const from = saved?.view ?? liveViewRef.current
       applyImmediate({ z: from.z, x: from.x + (w - last.w) / 2, y: from.y + (h - last.h) / 2 })
       return
     }
     moved.current = false
+    zoomFloor.current = minZoom
     const targeted = focus && all.find((f) => f.id === focus)
     // Reserve room for the selection controls and the frame caption even
     // before selection. Picking a layer must not cause the canvas to jump.
@@ -1621,7 +1599,10 @@ export const Canvas = memo(function Canvas(p: Props) {
     const width = Math.max(1, maxX - minX),
       height = Math.max(1, maxY - minY)
     const margins = Math.min(120, w * 0.12)
-    const z = clamp(Math.min((w - margins) / width, (h - top - bottom) / height, 1.35), minZoom, 3)
+    // A wide grid or distant notes may need less than 5%. Keep that scale
+    // reachable by wheel and keyboard after zooming into the overview.
+    const z = Math.min((w - margins) / width, Math.max(1, h - top - bottom) / height, 1.35)
+    zoomFloor.current = Math.min(minZoom, z)
     applyImmediate({
       x: (w - width * z) / 2 - minX * z,
       y: top + (h - top - bottom - height * z) / 2 - minY * z,
@@ -1681,7 +1662,8 @@ export const Canvas = memo(function Canvas(p: Props) {
         moved.current = true
         scheduleCamera({
           ...lv,
-          x: lv.x - (e.shiftKey ? dy : dx),
+          // Some devices already translate Shift+wheel to a horizontal delta.
+          x: lv.x - (e.shiftKey ? dx || dy : dx),
           y: lv.y - (e.shiftKey ? 0 : dy),
         })
       }
@@ -1728,9 +1710,6 @@ export const Canvas = memo(function Canvas(p: Props) {
     }
   }, [scale, scheduleCamera])
 
-  useLayoutEffect(() => {
-    setMotion({ playing: false, time: 0 })
-  }, [d.id])
   useEffect(() => {
     if (motion.time > d.duration) setMotion((m) => ({ ...m, time: d.duration }))
   }, [d.duration])
@@ -1749,12 +1728,14 @@ export const Canvas = memo(function Canvas(p: Props) {
   const prevMountedRef = useRef<Set<string>>(new Set())
   const prevLiveRef = useRef<Set<string>>(new Set())
   const visibility = useMemo(() => {
-    const plan = planCanvasVisibility(
+    // Wait for the first fit calculation before mounting neighbouring
+    // previews. The initial 50% camera is only a placeholder.
+    return planCanvasVisibility(
       all,
       b.id,
       view,
-      w,
-      h,
+      placed.current ? w : 0,
+      placed.current ? h : 0,
       prevMountedRef.current,
       prevLiveRef.current,
       pinnedBoard || undefined,
@@ -1762,10 +1743,16 @@ export const Canvas = memo(function Canvas(p: Props) {
       // still mounts just two new previews per animation frame.
       d.claude?.index && all.length <= 40 ? all.length : undefined,
     )
-    prevMountedRef.current = new Set(plan.mounted.map((f) => f.id))
-    prevLiveRef.current = plan.liveIds
-    return plan
   }, [all, b.id, view, w, h, pinnedBoard, d.claude?.index])
+  useLayoutEffect(() => {
+    // Only committed mounts should influence the next visibility plan.
+    prevMountedRef.current = new Set(visibility.mounted.map((f) => f.id))
+    prevLiveRef.current = visibility.liveIds
+    coverage.current = {
+      complete: visibility.mounted.length === all.length,
+      zoomLimit: visibility.zoomLimit,
+    }
+  }, [visibility, all.length])
 
   // Stagger mounting new live iframes (2 per frame in a transition) so rapid
   // panning across hundreds of screens never stalls the main thread.
@@ -1797,6 +1784,7 @@ export const Canvas = memo(function Canvas(p: Props) {
       })
     }
     // Check if there is anything to remove or hydrate.
+    if (visibility.eager) return
     let needsWork = false
     for (const id of visibility.visibleOrder)
       if (!hydratedIds.has(id)) {
@@ -1917,11 +1905,7 @@ export const Canvas = memo(function Canvas(p: Props) {
 
   const pan = useCallback(
     (e: Pointer) => {
-      if (
-        e.button === 2 ||
-        e.ctrlKey ||
-        (e.target as Element).closest('button,input,.frame-title,.motion,.popover')
-      )
+      if (e.button === 2 || e.ctrlKey || (e.target as Element).closest('button,input,.motion,.popover'))
         return
       e.stopPropagation()
       if (!spaceRef.current && toolRef.current !== 'pan' && e.button !== 1) {
@@ -1983,6 +1967,32 @@ export const Canvas = memo(function Canvas(p: Props) {
   )
 
   const effectiveTool: Tool = space ? 'pan' : tool
+  // A layer selection changes the active board. Other boards only need
+  // that selection while measuring distances across frames with Alt.
+  const { assets, selectTool, preview, action, write, comment, color, shape, stroke } = p
+  const inactive = useMemo<BoardOptions>(
+    () => ({
+      d,
+      assets,
+      select,
+      selectTool,
+      tool,
+      preview,
+      action,
+      write,
+      comment,
+      color,
+      shape,
+      stroke,
+      layers: [],
+      inspect: false,
+    }),
+    [d, assets, select, selectTool, tool, preview, action, write, comment, color, shape, stroke],
+  )
+  const gestures = useRef({ pan, marquee })
+  useLayoutEffect(() => {
+    gestures.current = { pan, marquee }
+  }, [pan, marquee])
 
   return (
     <>
@@ -2018,26 +2028,28 @@ export const Canvas = memo(function Canvas(p: Props) {
           <div className="canvas-boards" style={{ transform: `translate3d(${view.x}px, ${view.y}px, 0)` }}>
             {visibility.mounted.map((f) => {
               const isLive =
-                all.length <= 8 ||
+                visibility.eager ||
                 f.id === b.id ||
                 f.id === pinnedBoard ||
                 (visibility.liveIds.has(f.id) && hydratedIds.has(f.id))
               return (
                 <BoardView
                   key={single ? d.id : f.id}
-                  p={p}
+                  p={measuring || f.id === b.id ? p : inactive}
                   tool={effectiveTool}
                   b={f}
                   view={boardView}
                   liveViewRef={liveViewRef}
                   commitView={commitLiveView}
-                  pan={pan}
+                  gestures={gestures}
+                  snap={snap}
+                  showPins={showPins}
+                  guides={guides}
                   motion={motion}
                   pinOffset={offsets.get(f.id) ?? 0}
                   positions={positions.current}
                   measuring={measuring}
                   context={setContext}
-                  marquee={marquee}
                   live={isLive}
                   onPromote={promoteBoard}
                 />
@@ -2065,7 +2077,7 @@ export const Canvas = memo(function Canvas(p: Props) {
                 // note from a zoomed-out overview or the edge of the viewport.
                 const v = liveViewRef.current
                 const readable = (note.title ? 26 : 13) / note.size
-                const z = clamp(Math.min(Math.max(v.z, readable), (w - 24) / note.w), minZoom, 4)
+                const z = clamp(Math.min(Math.max(v.z, readable), (w - 24) / note.w), zoomFloor.current, 4)
                 const left = clamp(v.x + note.x * v.z, 12, w - note.w * z - 12)
                 const top = clamp(v.y + note.y * v.z, 98, h - 205)
                 scheduleCamera({ x: left - note.x * z, y: top - note.y * z, z }, true)

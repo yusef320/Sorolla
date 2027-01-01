@@ -1,11 +1,19 @@
+.top > .menu > button[title='Design menu'] {
+  color: var(--ui-text);
+}
 .top > .menu > button[title='Design menu'] > svg:first-child {
-  stroke-width: 1.8;
-  color: var(--ui-secondary);
+  stroke-width: 1.9;
+  color: light-dark(var(--ui-action), var(--ui-blue));
+}
+.top > .menu > button[title='Design menu'] > svg:first-child > path:first-child {
+  fill-opacity: 0.15;
 }
 .top > .menu > button[title='Design menu'] > svg:last-child {
   width: 13px;
   height: 13px;
-  color: var(--ui-muted);
+  stroke-width: 2.2;
+  color: var(--ui-blue);
+  opacity: 1;
 }
 .top .design-popover {
   width: min(236px, 100cqw - 16px);

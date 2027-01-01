@@ -2,13 +2,10 @@ import { useId, useState, useSyncExternalStore } from 'react'
 import {
   ChevronDown,
   ChevronUp,
-  ListOrdered,
+  CornerUpRight,
   ListPlus,
   LoaderCircle,
-  MessageSquare,
-  Pause,
   Pencil,
-  Play,
   RotateCcw,
   SendHorizontal,
   Trash2,
@@ -67,7 +64,8 @@ export function FollowUpDelivery({
         >
           {mode === 'pending' && <LoaderCircle aria-hidden="true" className="spin" />}
           {mode === 'interrupt' && <SendHorizontal aria-hidden="true" />}
-          <span>{immediateLabel}</span>
+          {mode === 'live' && <CornerUpRight aria-hidden="true" />}
+          <span>{mode === 'interrupt' ? 'Interrupt' : immediateLabel}</span>
           {mode !== 'pending' && <kbd>{commandEnter ? '⇧⌘↵' : '⌘↵'}</kbd>}
         </Btn>
       )}
@@ -79,7 +77,7 @@ export function FollowUpDelivery({
         onClick={() => submit('queue')}
       >
         <ListPlus aria-hidden="true" />
-        {busy ? 'Queue' : <span>Add to paused queue</span>}
+        <span>{busy ? 'Queue' : 'Add to queue'}</span>
         {busy && <kbd>{commandEnter ? '⌘↵' : '↵'}</kbd>}
       </Btn>
     </div>
@@ -164,13 +162,21 @@ export function ChatQueues({ chat }: { chat: string }) {
                   disabled={mode === 'pending' || (item.uncertain && mode !== 'idle')}
                   onClick={() => void promoteMessage(chat, item.id, mode, session).catch(fail)}
                 >
-                  {item.uncertain
-                    ? 'Retry'
-                    : interrupt
-                      ? 'Interrupt & send'
-                      : mode === 'live'
-                        ? 'Steer'
-                        : 'Send now'}
+                  {item.uncertain ? (
+                    'Retry'
+                  ) : interrupt ? (
+                    <>
+                      <SendHorizontal aria-hidden="true" />
+                      <span>Interrupt &amp; send</span>
+                    </>
+                  ) : mode === 'live' || mode === 'pending' ? (
+                    <>
+                      <CornerUpRight aria-hidden="true" />
+                      Steer
+                    </>
+                  ) : (
+                    'Send now'
+                  )}
                 </Btn>
               ),
             }
@@ -238,8 +244,8 @@ export function QueueDock({
   const singular = label.slice(0, -1)
   const recovered = label === 'drafts'
   const state = recovered ? 'recovered' : paused ? 'paused' : 'queued'
-  const Icon = label === 'comments' ? MessageSquare : recovered ? RotateCcw : ListOrdered
-  const summary = items.length + ' ' + (items.length === 1 ? singular : label) + ' ' + state
+  const count = items.length + ' ' + (items.length === 1 ? singular : label)
+  const summary = count + ' ' + state
   const confirming =
     confirm && confirm.length === items.length && items.every((i, index) => i.id === confirm[index])
   const group = recovered ? 'Recovered drafts' : label === 'comments' ? 'Comment queue' : 'Message queue'
@@ -261,24 +267,29 @@ export function QueueDock({
             aria-controls={list}
             className="cq-summary"
           >
-            <Icon aria-hidden="true" />
-            <span role="status">{summary}</span>
             <ChevronDown aria-hidden="true" />
+            <span role="status" className="cq-heading">
+              {count} <span className="cq-state">{state}</span>
+            </span>
           </Btn>
           {items.length > 1 && (
-            <Btn title={'Clear ' + label} onClick={() => setConfirm(items.map((item) => item.id))}>
+            <Btn
+              className="cq-clear"
+              title={'Clear ' + label}
+              onClick={() => setConfirm(items.map((item) => item.id))}
+            >
               <Trash2 />
             </Btn>
           )}
           {paused && resume ? (
             <Btn title={'Resume ' + label} onClick={resume} className="cq-resume">
-              <Play /> Resume
+              Resume
             </Btn>
           ) : (
             !paused &&
             pause && (
-              <Btn title={'Pause ' + label} onClick={pause}>
-                <Pause /> Pause
+              <Btn title={'Pause ' + label} onClick={pause} className="cq-pause">
+                Pause
               </Btn>
             )
           )}
@@ -330,6 +341,9 @@ export function QueueDock({
             </li>
           ) : (
             <li className="cq-item" key={item.id}>
+              <span className="cq-index" aria-hidden="true">
+                {index + 1}
+              </span>
               {item.time && <time>{item.time}</time>}
               {edit && item.text !== undefined ? (
                 <Btn
@@ -344,7 +358,6 @@ export function QueueDock({
                   }}
                 >
                   <span>{item.body}</span>
-                  <Pencil aria-hidden="true" />
                 </Btn>
               ) : (
                 <button
@@ -355,35 +368,39 @@ export function QueueDock({
                   aria-expanded={expanded === item.id}
                   onClick={() => expand(expanded === item.id ? '' : item.id)}
                 >
-                  {item.body}
+                  <span>{item.body}</span>
                 </button>
               )}
               {item.model && <small title={item.model}>{item.model}</small>}
-              {move &&
-                items.length > 1 &&
-                ([-1, 1] as const).map((delta) => {
-                  const target = items[index + delta]
-                  const Arrow = delta === 1 ? ChevronDown : ChevronUp
-                  return (
-                    <Btn
-                      key={delta}
-                      title={'Move ' + singular + (delta === 1 ? ' down' : ' up')}
-                      aria-description={item.body}
-                      aria-disabled={!target}
-                      onClick={() => target && move(item.id, target.id)}
-                    >
-                      <Arrow />
-                    </Btn>
-                  )
-                })}
-              {item.action}
+              {move && items.length > 1 && (
+                <div className="cq-order">
+                  {([-1, 1] as const).map((delta) => {
+                    const target = items[index + delta]
+                    const Arrow = delta === 1 ? ChevronDown : ChevronUp
+                    return (
+                      <Btn
+                        key={delta}
+                        title={'Move ' + singular + (delta === 1 ? ' down' : ' up')}
+                        aria-description={item.body}
+                        aria-disabled={!target}
+                        tabIndex={target ? 0 : -1}
+                        onClick={() => target && move(item.id, target.id)}
+                      >
+                        <Arrow />
+                      </Btn>
+                    )
+                  })}
+                </div>
+              )}
               <Btn
+                className="cq-remove"
                 title={recovered ? 'Discard recovered draft' : 'Remove from queue'}
                 aria-description={item.body}
                 onClick={() => remove(item.id)}
               >
                 <X />
               </Btn>
+              {item.action}
             </li>
           ),
         )}

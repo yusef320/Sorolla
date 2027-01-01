@@ -1,3 +1,4 @@
+import { studioArt } from './studio-art.mjs'
 import { importMedia } from './import-media'
 import { exportVideo, renderVideoEdit } from './video-export'
 import { renderMotion } from './motion'
@@ -6,7 +7,6 @@ import { createMCP, type AgentMCPServer } from './mcp'
 import { analytics } from './analytics'
 import { isApi, apiNames, providerNames, type Api } from '../src/provider-options'
 import {
-  hydrateMedia,
   elevenAccount,
   storeElevenKey,
   saveMedia,
@@ -44,27 +44,30 @@ import {
   mkdirSync,
   readFileSync,
   writeFileSync,
-  statSync,
   renameSync,
   rmSync,
   unlinkSync,
   realpathSync,
 } from 'node:fs'
+import { readFile, writeFile, rename, rm } from 'node:fs/promises'
 import { randomUUID } from 'node:crypto'
 import { basename, join, extname } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { cleanupTrackedTempDirs, reapAllProcesses, sweepStaleTempDirs } from './process'
-import { ask, providerStatus, requireConnectedAccount } from './providers'
+import { ask, providerStatus, requireConnectedAccount, subscriptionLimits } from './providers'
 import { cancelLogin, connect, requireLoginIdle } from './login'
 import { setToolRoot } from './tools'
 import { projectFiles } from './project-files'
-import { loadLibrary, saveLibrary } from './library'
+import { libraryClient } from './library-client'
+import type { ChatExcerpt } from '../src/related-chats'
+import type { CodingSearch } from './chat-search'
 import { extractDesignSystem, listProjectFiles, readProjectFiles } from './design-system'
 import {
   reference,
   followUp,
   repository,
   review,
+  reviewUpdate,
   startRun,
   runAction,
   stopRuns,
@@ -74,7 +77,8 @@ import { publicationURL, type Publication } from '../src/git-host'
 import { webViewport } from './preview-targets'
 import { capture, previewDevices, openSimulator } from './implementation-preview'
 import { inflateFig } from './fig-compression'
-import { designExtensions, isImport, isBinaryImport, importMB } from '../src/import-formats'
+import { designExtensions } from '../src/import-formats'
+import { readImport } from './import-file'
 import { implement, installedAgents, type Implementation } from './implementation'
 import { exportFile, renderExport, type Frame } from './export'
 import { startDictation, cancelDictation } from './dictation'
@@ -94,9 +98,9 @@ if (!app.isPackaged && process.env.SOROLLA_TEST_HOME) {
 }
 // quit() is asynchronous before ready, so a second copy could still open.
 if (!app.requestSingleInstanceLock()) app.exit(0)
-const file = join(app.getPath('userData'), 'studio.json')
 const root = app.getPath('userData')
 const projects = projectFiles(root)
+const library = libraryClient(root)
 setProfileRoot(join(root, 'Accounts'))
 setToolRoot(join(root, 'Tools'))
 const mcp = createMCP(
@@ -184,43 +188,35 @@ handle('save-kit', async (name: string, data: Uint8Array) => {
   if (extname(result.filePath).toLowerCase() !== '.zip') throw Error('Choose a ZIP filename.')
   const temp = result.filePath + '.' + randomUUID() + '.tmp'
   try {
-    writeFileSync(temp, data, { mode: 0o600, flush: true })
-    renameSync(temp, result.filePath)
+    await writeFile(temp, data, { mode: 0o600, flush: true })
+    await rename(temp, result.filePath)
   } finally {
-    rmSync(temp, { force: true })
+    await rm(temp, { force: true })
   }
   return true
 })
 handle('fullscreen', () => !!win?.isFullScreen())
 let cachedActivePath: string | undefined
-const linkedPaths = new Set<string>()
-let hasActivePathCache = false
-function updateActivePath(state: any) {
-  linkedPaths.clear()
-  for (const project of state.projects ?? [])
-    if (project?.path && !project.areaId) linkedPaths.add(project.path)
-  hasActivePathCache = true
-  cachedActivePath =
-    state?.projects?.find?.((p: any) => p?.workspaces?.some?.((w: any) => w?.id === state.current))?.path ||
-    undefined
+let linkedPaths = new Set<string>()
+function updateActivePath({ active, linked }: { active?: string; linked: string[] }) {
+  cachedActivePath = active
+  linkedPaths = new Set(linked)
 }
-handle('load', () => {
-  const { data, damaged } = loadLibrary(file)
-  if (data !== null) {
-    try {
-      updateActivePath(JSON.parse(data))
-    } catch {}
-  } else {
-    hasActivePathCache = true
-    cachedActivePath = undefined
-  }
+const load = () => library({ type: 'load' })
+let opening: ReturnType<typeof load> | undefined
+handle('load', async () => {
+  const request = opening ?? load()
+  opening = undefined
+  const result = await request
+  updateActivePath(result)
+  const { data, damaged } = result
   if (damaged && win && !win.isDestroyed())
     void dialog.showMessageBox(win, {
       type: 'warning',
       message: 'Sorolla opened your last backup',
       detail: 'The library file was damaged. A copy is kept in ' + damaged,
     })
-  return data === null ? null : hydrateMedia(data)
+  return data
 })
 const release = app.isPackaged ? JSON.parse(readFileSync(join(__dirname, 'package.json'), 'utf8')) : {}
 const settings = config(release.support)
@@ -309,7 +305,9 @@ handle('support-change', (key, value) => {
 })
 handle('support-check', () => updater.check())
 handle('support-restart', () =>
-  updater.restart(!!(pending.size || exportingVideo || dictating || saveFailed || hasActiveRuns())),
+  updater.restart(
+    !!(pending.size || exportingVideo || dictating || saving || saveFailed || hasActiveRuns()),
+  ),
 )
 handle('support-fault', (kind) => {
   if (['renderer', 'rejection', 'view'].includes(kind)) reports.fault(kind)
@@ -320,20 +318,28 @@ handle('support-feedback', (data, legacyLocal) => {
   return reports.feedback(data)
 })
 let saveFailed = false
-handle('save', (data: string) => {
+// Project reads issued just after switching workspaces must see the latest
+// successful save. The worker's FIFO makes the last queued write a barrier.
+let saving: Promise<string> | undefined
+handle('save', async (data: string) => {
   if (typeof data !== 'string') throw Error('Invalid project data')
-  saveFailed = true
-  let state
+  const request = library({ type: 'save', data }).then((result) => {
+    updateActivePath(result)
+    return result.warning
+  })
+  saving = request
   try {
-    state = saveLibrary(file, data)
+    const warning = await request
+    saveFailed = false
+    usage.active()
+    return warning
   } catch (error) {
+    saveFailed = true
     reports.fault('save')
     throw error
+  } finally {
+    if (saving === request) saving = undefined
   }
-  saveFailed = false
-  usage.active()
-  updateActivePath(state)
-  return projects.save(state)
 })
 handle('media-import', () => importMedia(win!))
 if (examples) {
@@ -342,7 +348,7 @@ if (examples) {
   handle('example-video', async () => {
     const id = '5c2ada8c-1280-47c0-aa80-47eec1a72936'
     const resources = dev ? join(app.getAppPath(), 'assets', 'samples') : process.resourcesPath
-    const bytes = readFileSync(join(resources, 'sorolla-studio-loop.mp4'))
+    const bytes = await readFile(join(resources, 'sorolla-studio-loop.mp4'))
     const data = 'data:video/mp4;base64,' + bytes.toString('base64')
     try {
       await saveMedia(id, data)
@@ -485,35 +491,27 @@ handle('folder', async (create = false, projectFile = false) => {
   }
   if (!selected) return
   const path = realpathSync(selected)
-  const data = projects.open(
+  await saving
+  const { data } = await library({
+    type: 'open',
     path,
-    'personal',
-    linkedPaths.has(path) ? 'local' : projectFile ? 'file' : 'restore',
-  )
-  return { name: basename(path) || path, path, snapshot: data && JSON.parse(hydrateMedia(data)) }
+    mode: linkedPaths.has(path) ? 'local' : projectFile ? 'file' : 'restore',
+  })
+  return { name: basename(path) || path, path, snapshot: data && JSON.parse(data) }
 })
-function activePath() {
-  if (hasActivePathCache) return cachedActivePath
-  if (!existsSync(file)) return
-  try {
-    const db = JSON.parse(readFileSync(file, 'utf8'))
-    updateActivePath(db)
-    return cachedActivePath
-  } catch {
-    return
-  }
-}
 function checkActiveProject(path: string) {
-  if (!path || path !== activePath()) throw Error('Open the project again before reading its files.')
+  if (!path || path !== cachedActivePath) throw Error('Open the project again before reading its files.')
   if (!existsSync(path))
     throw Error('This folder is missing. Reconnect the drive, or open the repository again.')
   if (!projects.approved(path)) throw Error('Open the project again to allow folder access.')
 }
-handle('list-project-files', (path: string) => {
+handle('list-project-files', async (path: string) => {
+  await saving
   checkActiveProject(path)
   return listProjectFiles(path)
 })
-handle('read-project-files', (path: string, files: string[], offsets?: number[]) => {
+handle('read-project-files', async (path: string, files: string[], offsets?: number[]) => {
+  await saving
   checkActiveProject(path)
   return readProjectFiles(path, files, offsets)
 })
@@ -529,6 +527,7 @@ handle('extract', async (path?: string) => {
     const folder = realpathSync(result.filePaths[0])
     return { ...(await extractDesignSystem(folder)), source: basename(folder) }
   }
+  await saving
   checkActiveProject(path)
   return { ...(await extractDesignSystem(path, true)), source: basename(path) }
 })
@@ -599,7 +598,7 @@ handle('import', async (type: string) => {
   const path = (
     await dialog.showOpenDialog(win!, {
       properties: ['openFile'],
-      defaultPath: activePath(),
+      defaultPath: cachedActivePath,
       filters: [
         {
           name: image ? 'Image' : 'Design',
@@ -609,20 +608,7 @@ handle('import', async (type: string) => {
     })
   ).filePaths[0]
   if (!path) return
-  const info = statSync(path)
-  if (!info.isFile()) throw Error('Choose a regular file to import.')
-  if (!image && !isImport(path)) throw Error('Choose a supported design file.')
-  const limit = image ? 8 : importMB(path)
-  if (info.size > limit * 1024 * 1024)
-    throw Error('Choose ' + (image ? 'an image' : 'a file') + ' under ' + limit + ' MB.')
-  const ext = extname(path).toLowerCase().slice(1).replace(/^jpg$/, 'jpeg')
-  if (image && !['jpeg', 'png', 'webp'].includes(ext)) throw Error('Unsupported image type')
-  return {
-    name: basename(path),
-    data: image
-      ? 'data:image/' + ext + ';base64,' + readFileSync(path).toString('base64')
-      : readFileSync(path, isBinaryImport(path) ? 'base64' : 'utf8'),
-  }
+  return readImport(path, image)
 })
 // A native selection belongs to one unpublished coding chat. Keep grants in
 // memory only, and re-check canonical paths at the time of the launch.
@@ -644,24 +630,46 @@ handle('implementation-folder', async (key: string) => {
 function checkProject(folder: string, key: string, allowLinked = true) {
   if (
     !folder ||
-    (!chosenProjects.get(key)?.has(folder) && !(allowLinked && folder === activePath())) ||
+    (!chosenProjects.get(key)?.has(folder) && !(allowLinked && folder === cachedActivePath)) ||
     realpathSync(folder) !== folder
   )
     throw Error('Choose a project folder first.')
 }
-handle('implementation-repo', (folder: string, key: string) => {
+handle('implementation-repo', async (folder: string, key: string) => {
+  await saving
   checkProject(folder, key)
   return repository(folder)
 })
+// The model supplies only the search term. Pin both the folder and the
+// coding chat to the original turn and recheck them in the live renderer.
+const chatReplies = new Map<string, (result: ChatExcerpt[]) => void>()
+handle('chat-search-reply', (id: string, results: ChatExcerpt[]) => chatReplies.get(id)?.(results))
+function codingSearch(scope: string | undefined, key: string): CodingSearch | undefined {
+  if (typeof scope !== 'string' || !scope) return
+  return (query) =>
+    new Promise((resolve) => {
+      const id = randomUUID()
+      function done(results: ChatExcerpt[]) {
+        chatReplies.delete(id)
+        clearTimeout(timer)
+        resolve(results)
+      }
+      const timer = setTimeout(() => done([]), 5000)
+      chatReplies.set(id, done)
+      send('chat-search', id, scope, key, query)
+    })
+}
+
 handle('implementation-start', async (job: RunRequest) => {
   if (!job || typeof job !== 'object') throw Error('Invalid implementation request.')
+  await saving
   checkProject(job.folder, job.key)
   if (job.additional !== undefined) {
     if (!Array.isArray(job.additional) || job.additional.length > 3)
       throw Error('Choose up to four repositories.')
     for (const project of job.additional) checkProject(project?.folder, job.key)
   }
-  const view = await startRun(root, job, agentMcpServers())
+  const view = await startRun(root, job, agentMcpServers(), codingSearch(job.chatScope, job.key))
   usage.capture('implementation_started')
   chosenProjects.delete(job.key)
   return view
@@ -670,7 +678,7 @@ handle('implementation-link', (publication: Publication, branch?: string) =>
   shell.openExternal(publicationURL(publication, branch)),
 )
 handle('implementation-reference', reference)
-handle('implementation-review', (key: string) => review(key))
+handle('implementation-review', reviewUpdate)
 function previewTarget(value: unknown) {
   if (value === 'Web' || value === 'iOS' || value === 'Android') return value
   throw Error('Choose a supported preview target.')
@@ -680,47 +688,50 @@ handle('implementation-devices', async (key: string, id: string, target?: string
   if (!v || v.id !== id || v.phase !== 'ready') throw Error('Wait for the implementation to finish.')
   return previewDevices(previewTarget(target ?? v.target))
 })
-handle('implementation-action', async (key: string, id: string, action: string, address: string) => {
-  const v = review(key)
-  if (!v || v.id !== id) throw Error('Reopen the implementation.')
-  if (action === 'follow-up') return followUp(key, id, address)
-  if (action === 'folder') {
-    shell.showItemInFolder(v.path)
-    return v
-  }
-  if (action === 'open-web' && v.phase === 'ready') {
-    if (typeof address !== 'string' || !/^https?:\/\//i.test(address))
-      throw Error('Enter a local web address.')
-    await shell.openExternal(webViewport(address).url)
-    return v
-  }
-  if (action === 'simulator' && v.phase === 'ready') {
-    await openSimulator()
-    return v
-  }
-  if (action === 'capture' && v.phase === 'ready') {
-    const turns = v.turns.length
-    const input = address?.startsWith('{') ? JSON.parse(address) : undefined
-    const target = previewTarget(input?.target ?? v.target)
-    const source = input?.target ? input.address : address
-    if (typeof source !== 'string') throw Error('Choose a preview source.')
-    const image = await capture(target, source)
-    if (review(key) !== v || v.id !== id || v.phase !== 'ready' || v.turns.length !== turns)
-      throw Error('The implementation changed during capture. Capture the updated preview again.')
-    const previous = v.images.slice(0, 3)
-    v.imageSources = ['Manual · ' + target, ...previous.map((_, i) => v.imageSources?.[i] ?? v.target)]
-    v.images = [image, ...previous]
-    return v
-  }
-  return runAction(key, id, action, (url) => shell.openExternal(url), undefined, address)
-})
+handle(
+  'implementation-action',
+  async (key: string, id: string, action: string, address: string, chatScope?: string) => {
+    const v = review(key)
+    if (!v || v.id !== id) throw Error('Reopen the implementation.')
+    if (action === 'follow-up') return followUp(key, id, address, codingSearch(chatScope, key))
+    if (action === 'folder') {
+      shell.showItemInFolder(v.path)
+      return v
+    }
+    if (action === 'open-web' && v.phase === 'ready') {
+      if (typeof address !== 'string' || !/^https?:\/\//i.test(address))
+        throw Error('Enter a local web address.')
+      await shell.openExternal(webViewport(address).url)
+      return v
+    }
+    if (action === 'simulator' && v.phase === 'ready') {
+      await openSimulator()
+      return v
+    }
+    if (action === 'capture' && v.phase === 'ready') {
+      const turns = v.turns.length
+      const input = address?.startsWith('{') ? JSON.parse(address) : undefined
+      const target = previewTarget(input?.target ?? v.target)
+      const source = input?.target ? input.address : address
+      if (typeof source !== 'string') throw Error('Choose a preview source.')
+      const image = await capture(target, source)
+      if (review(key) !== v || v.id !== id || v.phase !== 'ready' || v.turns.length !== turns)
+        throw Error('The implementation changed during capture. Capture the updated preview again.')
+      const previous = v.images.slice(0, 3)
+      v.imageSources = ['Manual · ' + target, ...previous.map((_, i) => v.imageSources?.[i] ?? v.target)]
+      v.images = [image, ...previous]
+      return v
+    }
+    return runAction(key, id, action, (url) => shell.openExternal(url), undefined, address)
+  },
+)
 app.on('will-quit', stopRuns)
 handle('implement', async (job: Implementation, key: string) => {
   if (!job || typeof job !== 'object') throw Error('Invalid implementation request.')
   checkProject(job.folder, key, false)
   if (await repository(job.folder))
     throw Error('This folder is a Git project. Choose it again to start in a worktree.')
-  await implement(job)
+  await implement(job, undefined, codingSearch(job.chatScope, key))
   chosenProjects.delete(key)
 })
 // The model sees only the requested artwork, never the surrounding desktop.
@@ -740,7 +751,8 @@ handle('export', async (job) => {
   if (path) usage.capture('design_exported')
   return path
 })
-handle('providers', (details = false) => {
+handle('providers', (details = false, limits?: unknown) => {
+  if (Array.isArray(limits)) return subscriptionLimits(limits)
   const sources = Object.fromEntries(
     apiNames.map((name) => {
       const { path, env } = credentials[name]
@@ -888,7 +900,7 @@ function open() {
   // The page asks to stay open while changes are unsaved. If saving keeps
   // failing, let the person decide instead of trapping them in the app.
   w.webContents.on('will-prevent-unload', (e) => {
-    if (!saveFailed) return
+    if (saving || !saveFailed) return
     const choice = dialog.showMessageBoxSync(w, {
       type: 'warning',
       message: 'Your latest changes could not be saved',
@@ -963,7 +975,7 @@ app
     s.setPermissionCheckHandler(() => false)
     s.on('will-download', (e) => e.preventDefault())
     const allowed = new Set(
-      ['index.html', 'app.js', 'app.css', 'dc-frame.html'].map(
+      ['index.html', 'app.js', 'app.css', 'dc-frame.html', ...studioArt].map(
         (f) => pathToFileURL(join(__dirname, f)).href,
       ),
     )
@@ -1008,6 +1020,9 @@ app
         { role: 'help', submenu: [{ label: 'Updates & feedback…', click: action('support') }] },
       ]),
     )
+    // Overlap disk reads, validation and media recovery with window creation.
+    opening = load()
+    void opening.catch(() => {}) // The load handler reports failures to the recovery screen.
     open()
     updater.schedule(support.automatic)
     void sweepStaleTempDirs()
@@ -1034,7 +1049,15 @@ app.on('before-quit', () => {
   pending.clear()
   stopRuns()
 })
-app.on('will-quit', () => {
+app.on('will-quit', (event) => {
+  // A crashed renderer cannot run beforeunload. Let an already submitted
+  // atomic write finish before Electron tears down its worker threads.
+  if (saving) {
+    event.preventDefault()
+    const quit = () => app.quit()
+    void saving.then(quit, quit)
+    return
+  }
   cancelLogin()
   stopRuns()
   reapAllProcesses()

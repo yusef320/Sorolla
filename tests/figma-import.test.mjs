@@ -11,6 +11,30 @@ const home = file.document.children[0].children[0].children[0]
 home.children.push({ type: 'TEXT', visible: false, characters: 'Private' })
 file.document.children.push({ type: 'CANVAS', visible: false, children: [home] })
 
+test('Leaving Import cancels an outstanding file read even when the panel reopens', async () => {
+  await withStudio(async ({ page, click, saved }) => {
+    const before = (await saved()).d.id
+    await page.evaluate(() => {
+      window.studio.importFile = () => new Promise((resolve) => (window.finishPicker = resolve))
+    })
+    const panel = page.locator('.import-drop')
+    const open = () => click('Import design', page.locator('.sidebar'))
+    await open()
+    await click('Choose file', panel)
+    await page.keyboard.press('Escape')
+    await panel.waitFor({ state: 'detached' })
+    await open()
+    await panel.waitFor()
+    assert.equal(await panel.getAttribute('aria-busy'), 'false')
+    await page.evaluate(async () => {
+      window.finishPicker({ name: 'Stale.html', data: '<body>Cancelled</body>' })
+      await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))
+    })
+    assert.ok(await panel.isVisible())
+    assert.equal((await saved()).d.id, before)
+  })
+})
+
 test('Import design converts a Figma document locally and preserves an editable copy', async () => {
   await withStudio(async ({ page, click, saved, turns, shot }) => {
     const start = () => click('Import design', page.locator('.sidebar'))
@@ -75,7 +99,10 @@ test('Import design converts a Figma document locally and preserves an editable 
     await start()
     await page.evaluate(
       (json) => {
-        window.studio.importFile = async () => ({ name: 'Selected.json', data: JSON.stringify(json) })
+        window.studio.importFile = async () => ({
+          name: 'Selected.json',
+          data: new TextEncoder().encode(JSON.stringify(json)),
+        })
       },
       {
         nodes: {

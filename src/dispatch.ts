@@ -53,6 +53,7 @@ import { measure, type Measurement } from './measure'
 import { resolveSources } from './claude-design/chat'
 import { buildPrompt, describeContext, mediaBrief, parseAnswer } from './assistant'
 import { askWithProject } from './project-chat'
+import { folderChatSearch } from './related-chats'
 import { inferMedia, allowsChatImage } from './media-types'
 import { systemProgress, type SystemProgress } from './system-progress'
 let catalogs: Record<string, ProviderStatus> = {}
@@ -179,6 +180,7 @@ type Session = {
   commentOverride?: boolean
   token?: string
   sending?: Promise<void>
+  pendingSteer?: string
   followUps?: string[]
   priority?: FollowUp
   input?: { route: string; design: string; identity?: string }
@@ -273,10 +275,12 @@ async function immediate(item: FollowUp, mode: Mode, expected: Session | undefin
   ]
     .filter(Boolean)
     .join('\n')
+  session.pendingSteer = text
   session.sending = Promise.resolve()
     .then(() => window.studio.followUp(c.id, token, prompt))
     .then(
       (accepted) => {
+        delete session.pendingSteer
         if (!accepted) {
           // The input window closed during IPC. Keep the follow-up next in line.
           if (session.token === token) session.token = undefined
@@ -286,10 +290,11 @@ async function immediate(item: FollowUp, mode: Mode, expected: Session | undefin
         session.followUps?.push(prompt)
         update((state) => {
           const chat = chatContext(w.id, c.id, d.id, state)?.c
-          chat?.messages.push({ role: 'user', text, context, target: selection })
+          chat?.messages.push({ role: 'user', steered: true, text, context, target: selection })
         })
       },
       (error) => {
+        delete session.pendingSteer
         // Unknown delivery status. Never automatically replay this input.
         restore({ ...item, uncertain: true }, true, uncertainDelivery)
         if (current().c.id === c.id) notice(cleanError(error))
@@ -755,6 +760,7 @@ export async function send(
   const team = turn.kind === 'message' ? delegation(c.draft) : undefined
   if (turn.kind === 'message' && /^\s*\/agents?\b/i.test(c.draft) && !team?.task)
     throw Error('Name a connected subagent and a task, like /agent Claude Review the layout.')
+  const workers = team && (queued?.workers ?? workerRoute(team, catalogs))
   const views = c.creating || current().d.id !== d.id ? undefined : renderedViews(d)
   const clips = files.flatMap((f) =>
     f.kind === 'text' && f.clipReference ? [{ ...f.clipReference, metadata: textOnly(c.provider) }] : [],
@@ -793,6 +799,7 @@ export async function send(
         if (!linked && !w.data.assets.some((a) => a.id === id)) w.data.assets.push({ name, data, id })
     chat.messages.push({
       role: 'user',
+      designId: chat.creating ? undefined : d.id,
       imageIds: w.unfiled && images.length ? images.map((image) => image.id) : undefined,
       clipReferences: clips.length ? clips : undefined,
       files: sentFiles.length ? sentFiles : undefined,
@@ -850,6 +857,7 @@ export async function send(
     options: c.options,
     model: session.events.find((e) => e.kind === 'model')?.label || model || undefined,
   })
+  let requested = false
   let succeeded = false
   let created: string | undefined
   function checkStopped() {
@@ -918,6 +926,24 @@ export async function send(
     const coding =
       turn.kind === 'message' && !team && !c.creating && !c.coding && d.kind !== 'video' && !cleaning
         ? codingIntent(text)
+        : undefined
+    const searchChats =
+      !direct && !cleaning && folderChatSearch(snapshot.w, snapshot.c, settings)
+        ? (query: string) => {
+            checkStopped()
+            checkRoute()
+            const live = chatContext(w.id, c.id, d.id)
+            const matches = live && folderChatSearch(live.w, live.c, preferences())?.(query)
+            addActivity(c.id, {
+              kind: 'tool',
+              label: 'Searched folder chats',
+              state: 'done',
+              detail: matches?.length
+                ? matches.length + (matches.length === 1 ? ' match' : ' matches')
+                : 'No matches',
+            })
+            return matches
+          }
         : undefined
     const prompt = buildPrompt(
       snapshot.w,
@@ -1007,7 +1033,8 @@ export async function send(
         state: 'done',
       })
     function checkRoute() {
-      if (!destination && !team && !session.layout) return
+      // Even the first direct request can wait for previews or project files.
+      // Keep every provider on the account selected at submission.
       const issue = destination?.validate?.()
       if (issue) throw Error(issue)
       const account = catalogs[c.provider]
@@ -1018,6 +1045,8 @@ export async function send(
         (input.identity && account?.identity !== input.identity)
       )
         throw Error('The account or model changed. Review it before retrying.')
+      if (team && workerRoute(team, catalogs) !== workers)
+        throw Error('The subagent account or model changed. Review your selection and retry.')
       if (queued) {
         const reason = blocked(queued)
         if (reason) throw Error(reason)
@@ -1033,6 +1062,7 @@ export async function send(
           () => catalogs,
           (event) => addActivity(c.id, event),
           checkStopped,
+          searchChats,
         )
       : prompt
     checkStopped()
@@ -1042,6 +1072,7 @@ export async function send(
     const ask = async (input: string, projectImages: string[] = [], layoutImages?: string[]) => {
       checkStopped()
       checkRoute()
+      requested = true
       const raw = await window.studio.ask(
         c.id,
         c.provider,
@@ -1068,12 +1099,13 @@ export async function send(
     let raw: string
     // The coding agent inspects the actual worktree. The design model only
     // needs to choose the handoff, even in a large linked project.
-    if (!coding && !direct && !cleaning && snapshot.project.path) {
+    if (!direct && !cleaning && ((!coding && snapshot.project.path) || searchChats)) {
       session.followUps = []
       raw = await askWithProject({
-        project: snapshot.project,
+        project: coding ? { ...snapshot.project, path: '' } : snapshot.project,
         prompt: request,
         query: text,
+        searchChats,
         previewSlots: blind ? 0 : 4 - images.length - previews.length - visual.length,
         ask,
         checkStopped,
@@ -1494,6 +1526,10 @@ export async function send(
     if (stopped && !session.events.some((event) => event.label === 'Request stopped'))
       session.events.push({ kind: 'status', label: 'Request stopped', state: 'error' })
     finish((ch) => {
+      // Keep locally rejected requests in the transcript, but never send
+      // them as history on a later turn under a different account.
+      const request = ch.messages[c.messages.length]
+      if (!requested && request?.role === 'user') request.skipped = true
       const restored = !interrupted && !session.layout && recoverComposer(ch)
       ch.messages.push({
         role: 'error',
@@ -1522,8 +1558,15 @@ export async function send(
       if (!succeeded && !queue.paused && (!priority || cancelled)) {
         queue.paused = true
         queue.reason = 'The previous turn did not finish. Resume to continue.'
-      } else if (created)
-        for (const item of queue.items) if (item.design === d.id && !item.selection) item.design = created
+      } else if (created) {
+        // A follow-up about a specific layer, pin or clip still belongs to
+        // its original design. The user can return to that tab and resume.
+        for (const item of queue.items) {
+          if (item.design !== d.id || item.selection || item.pins.length) continue
+          if (item.attachments?.some((file) => file.kind === 'text' && file.videoClip)) continue
+          item.design = created
+        }
+      }
     }
     // Only start the replacement after the old provider call has released the chat ID.
     if (priority && !cancelled) {

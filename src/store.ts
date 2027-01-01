@@ -6,6 +6,7 @@ import { serializeState } from './media-storage'
 import { useSyncExternalStore } from 'react'
 import {
   activateDesign,
+  blank,
   migrate,
   initial,
   replacePlaceholder,
@@ -87,72 +88,101 @@ export const notice = (message: string) =>
 export const fail = (e: unknown) => notice(cleanError(e))
 let revision = 0,
   saved = 0
+export const hasUnsavedChanges = () => saved !== revision
 let lastFailure = ''
 let projectWarning = ''
 export const saveError = () => lastFailure || projectWarning
 let pending: Promise<boolean> | undefined
 let lastSaveAt = 0
 let saveTimer: ReturnType<typeof setTimeout> | undefined
+let libraryLength = 0
+let editScheduled = false
 const RAPID_SAVE_COALESCE_MS = 180
 
 export function save(): Promise<boolean> {
+  return flush(false)
+}
+
+function flush(projectChanged: boolean): Promise<boolean> {
   clearTimeout(saveTimer)
   saveTimer = undefined
-  return (pending ??= write().then((ok) => {
+  editScheduled = false
+  // Ordinary edits share one in-flight write. Submit a linked project switch
+  // to the desktop FIFO now so subsequent file reads wait for the new path.
+  if (pending && !projectChanged) return pending
+  if (saved === revision) return Promise.resolve(true)
+  const next = revision
+  const request: Promise<boolean> = write().then(
+    (warning) => complete(warning || '', ''),
+    (error) => complete(projectWarning, 'Could not save changes. ' + cleanError(error)),
+  )
+  pending = request
+  return request
+
+  function complete(warning: string, failure: string): boolean | Promise<boolean> {
+    if (pending !== request) return pending ?? saved === revision
     pending = undefined
-    // A change can land just after the last write was checked.
-    return ok && saved !== revision ? save() : ok
-  }))
+    if (!failure) saved = next
+    // Even when this write failed, a newer snapshot is still owed. Never
+    // automatically retry the same revision or leave a close waiting on it.
+    if (next !== revision) return save()
+    if (failure !== lastFailure || warning !== projectWarning) {
+      lastFailure = failure
+      projectWarning = warning
+      window.dispatchEvent(new CustomEvent('save-error', { detail: saveError() }))
+    }
+    return !failure
+  }
 }
 async function write() {
-  try {
-    while (saved !== revision) {
-      const next = revision
-      lastSaveAt = performance.now()
-      const warning = await window.studio.save(serializeState(db))
-      if (projectWarning !== (warning || '')) {
-        projectWarning = warning || ''
-        window.dispatchEvent(new CustomEvent('save-error', { detail: projectWarning }))
-      }
-      saved = next
-    }
-    if (lastFailure) {
-      lastFailure = ''
-      window.dispatchEvent(new CustomEvent('save-error', { detail: projectWarning }))
-    }
-    return true
-  } catch (e) {
-    lastFailure = 'Could not save changes. ' + cleanError(e)
-    window.dispatchEvent(new CustomEvent('save-error', { detail: lastFailure }))
-    return false
-  }
+  lastSaveAt = performance.now()
+  const data = serializeState(db)
+  libraryLength = data.length
+  return window.studio.save(data)
+}
+function activePath(state: State) {
+  return state.projects.find((p) => p.workspaces.some((w) => w.id === state.current))?.path
 }
 function set(state: State, draft = false, composerOnly = false) {
   if (state === db) return
+  const projectChanged = (!draft || state.current !== db.current) && activePath(state) !== activePath(db)
   editorSnapshot = composerOnly ? (editorSnapshot ?? db) : undefined
   db = state
-  refresh()
   revision++
+  if (projectChanged) void flush(true)
+  refresh()
+  // Typing after an edit must not postpone that edit's scheduled save.
+  if (pending || editScheduled) return
   clearTimeout(saveTimer)
   if (draft) {
     saveTimer = setTimeout(() => void save(), 800)
     return
   }
-  // Persist single edits immediately on leading edge, but coalesce rapid burst
-  // mutations (e.g. arrow-key nudge or continuous slider drags) so large
-  // libraries never stall the UI thread with back-to-back JSON.stringify calls.
+  // Leave the input task and a frame for painting before serializing a
+  // large library. Explicit saves and beforeunload always flush immediately.
   const since = performance.now() - lastSaveAt
-  if (!pending && since >= RAPID_SAVE_COALESCE_MS) void save()
-  else saveTimer = setTimeout(() => void save(), Math.max(40, RAPID_SAVE_COALESCE_MS - since))
+  const delay =
+    since < RAPID_SAVE_COALESCE_MS
+      ? Math.max(40, RAPID_SAVE_COALESCE_MS - since)
+      : libraryLength >= 1024 * 1024
+        ? 24
+        : 0
+  if (!delay) void save()
+  else {
+    editScheduled = true
+    saveTimer = setTimeout(() => void save(), delay)
+  }
 }
 export function writeChatDraft(id: string, value: string) {
-  const { c } = current()
+  const { c, d } = current()
   if (c.id !== id) return
   const next = produce(db, (s) => {
     current(s).c.draft = value
   })
-  // Entering or leaving an empty draft can change start-screen visibility.
-  set(next, true, !!value.trim() === !!c.draft.trim())
+  // Only the start screen, unattached chats and coding queue recovery use
+  // draft presence outside the composer. Isolate the first keystroke too.
+  const affectsEditor = c.coding || blank(d) || c.designId !== d.id
+  set(next, true, !affectsEditor || !!value.trim() === !!c.draft.trim())
 }
 export function update(fn: (state: State) => void, draft = false) {
   set(
@@ -299,6 +329,7 @@ export function moveHistory(from: string, design: string) {
 }
 export async function boot() {
   const raw = await window.studio.load()
+  libraryLength = raw?.length ?? 0
   editorSnapshot = undefined
   db = raw ? JSON.parse(raw) : initial()
   if (db.version !== 1 || !current().d || !current().c)
@@ -320,9 +351,9 @@ export async function boot() {
     await save()
   }
   window.addEventListener('beforeunload', (event) => {
-    if (saved !== revision) {
+    if (hasUnsavedChanges()) {
       event.preventDefault()
-      if (!lastFailure)
+      if (pending || !lastFailure)
         void save().then(() => {
           if (saved === revision) window.close()
         })

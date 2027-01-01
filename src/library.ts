@@ -26,12 +26,16 @@ export function folderContents(space: Workspace) {
   for (const chat of space.chats) {
     let id = owner(space, chat)
     if (!existing.has(id)) id = chat.designs?.findLast((made) => existing.has(made)) ?? id
-    if (chat.creating) drafts.unshift(chat)
-    else if (existing.has(id)) chats.set(id, [...(chats.get(id) ?? []), chat])
+    if (chat.creating) drafts.push(chat)
+    else if (existing.has(id)) {
+      const group = chats.get(id)
+      if (group) group.push(chat)
+      else chats.set(id, [chat])
+    }
     // Its design was deleted. Undo may bring that back, so never relink it here.
     else if (chat.messages.length || chat.draft.trim()) loose.push(chat)
   }
-  return { designs, drafts, chats, loose }
+  return { designs, drafts: drafts.reverse(), chats, loose }
 }
 
 /** Repositories say where a folder lives. A lone Main folder is just the repository. */
@@ -84,7 +88,9 @@ export function canRemoveFolder(projects: readonly Project[], id: string) {
   const project = projects.find((p) => p.workspaces.some((w) => w.id === id))
   if (!project || project.workspaces.find((w) => w.id === id)?.unfiled) return false
   if (project.workspaces.filter((w) => !w.unfiled).length > 1) return true
-  return !!project.path && projects.some((p) => p !== project && p.workspaces.length > 0)
+  // Keep the primary local project, but allow a recovered copy to be removed.
+  if (!project.path && project === projects.find((p) => !p.path)) return false
+  return projects.some((p) => p !== project && p.workspaces.length > 0)
 }
 
 export function removeFolder(state: State, id: string, projects: readonly Project[]) {
@@ -100,6 +106,36 @@ export function removeFolder(state: State, id: string, projects: readonly Projec
   }
   if (!project.workspaces.length) state.projects.splice(state.projects.indexOf(project), 1)
   return true
+}
+
+export function restoreFolder(state: State, before: Project, id: string, position: number) {
+  if (findFolder(state, id)) return
+  const index = before.workspaces.findIndex((w) => w.id === id)
+  if (index < 0) return
+  const space = before.workspaces[index]
+  const target = state.projects.find((p) => p.id === before.id)
+  if (target) {
+    target.workspaces.splice(index, 0, space)
+    return
+  }
+  // The folder picker can reopen the same checkout during the undo window.
+  // Keep the prior project's private chats and settings without giving two
+  // copies permission to replace one another's designs.
+  const restored = { ...before, workspaces: [space] }
+  if (
+    before.path &&
+    state.projects.some(
+      (p) => p.path === before.path && (p.areaId ?? 'personal') === (before.areaId ?? 'personal'),
+    )
+  ) {
+    restored.path = ''
+    restored.storage = 'local'
+    restored.name += ' (restored)'
+    delete restored.areaId
+    state.projects.push(restored)
+    return 'local'
+  }
+  state.projects.splice(position, 0, restored)
 }
 
 export const assetRefs = (text: string) => Array.from(text.matchAll(/@asset\(([\w-]+)\)/g), (m) => m[1])

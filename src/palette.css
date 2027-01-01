@@ -1,11 +1,11 @@
-/* Both edges of the canvas use the same floating controls. */
+/* Top actions and the drawing palette share a surface, with different insets. */
 main {
-  --tool-size: var(--ui-control-large);
-  --tool-pad: 5px;
   --tool-gap: 3px;
   --tool-icon: 18px;
 }
 .toolbar.palette {
+  --tool-size: var(--ui-control-large);
+  --tool-pad: 5px;
   z-index: 6;
   bottom: var(--studio-inset, 19px);
   padding: var(--tool-pad);
@@ -13,7 +13,7 @@ main {
 }
 .toolbar.palette,
 .top > :is(.selected-tools, .workspace-controls) {
-  border-radius: var(--ui-radius-panel);
+  border-radius: calc(var(--ui-radius) + var(--tool-pad));
   color: var(--ui-secondary);
   background: color-mix(in srgb, var(--floating-surface, #fff) 93%, transparent);
   backdrop-filter: blur(18px);
@@ -146,7 +146,7 @@ main:has(.canvas .motion) .toolbar.palette > button[aria-keyshortcuts]:hover:aft
   bottom: calc(100% + var(--transport-height) + var(--transport-gap) + 10px);
 }
 main:has(.canvas .motion) .palette-popup {
-  max-height: calc(100vh - 230px);
+  max-height: min(var(--options-height, 100vh), 100vh - 230px);
 }
 .palette-popup {
   position: absolute;
@@ -235,8 +235,20 @@ main:has(.canvas .motion) .palette-popup {
   color: #26272d;
   box-shadow: 0 1px 3px #0001;
 }
+/* Reserve the center of the canvas for placement, even with both sidebars open.
+   Let the options scroll below the first two font choices and size controls. */
+.toolbar.palette :is(.palette-text, .palette-shape) {
+  --options-height: max(130px, 50vh - 200px);
+  max-height: var(--options-height);
+}
+@media (max-height: 700px) {
+  .palette-text header,
+  .palette-text .palette-fonts {
+    margin-bottom: 2px;
+  }
+}
 .palette-fonts {
-  max-height: min(180px, 26vh);
+  max-height: clamp(62px, var(--options-height) - 210px, 180px);
   overflow: auto;
   overscroll-behavior: contain;
   scrollbar-width: thin;
@@ -454,11 +466,13 @@ main:has(.canvas .motion) .palette-popup {
   border-radius: var(--ui-radius);
 }
 @container (max-width:520px) {
+  .toolbar.palette {
+    --tool-size: 31px;
+  }
   .toolbar.palette,
   .top,
   .spacing-review,
   .alignment-review {
-    --tool-size: 31px;
     --tool-gap: 2px;
   }
   .toolbar.palette > button[data-tool='select']:hover::after {
@@ -498,7 +512,7 @@ main:has(.canvas .motion) .palette-popup {
   .top,
   .spacing-review,
   .alignment-review {
-    --tool-size: clamp(26px, calc((100cqw - 112px) / 8), 31px);
+    --tool-size: clamp(26px, calc((100cqw - 112px) / 8), 30px);
     --tool-icon: 16px;
     --tool-gap: 1px;
   }

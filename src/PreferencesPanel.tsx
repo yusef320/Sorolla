@@ -123,8 +123,8 @@ function ProjectStorage() {
         />
       </div>
       <p className="pref-storage-note">
-        Git can track designs, comments, styles and embedded assets in sorolla.json. Chats and generated
-        media stay on this Mac.
+        Git can track designs, comments, styles and embedded assets in sorolla.json. The project copy
+        excludes chats and generated media.
       </p>
     </>
   )
@@ -163,6 +163,14 @@ function General() {
           <option value="recent">Recent messages</option>
           <option value="latest">Latest message only</option>
         </Choice>
+        {p.includeHistory && (
+          <Switch
+            label="Let models search chats in this folder"
+            hint="Models can request excerpts from other design and coding chats in the same folder."
+            checked={p.relatedChats}
+            onChange={(relatedChats) => setPreferences({ relatedChats })}
+          />
+        )}
         <Choice
           label="Send message with"
           value={p.commandEnter ? 'command' : 'enter'}
@@ -466,6 +474,7 @@ export function Preferences({
       ? [
           'customInstructions',
           'includeHistory',
+          'relatedChats',
           'commandEnter',
           'activity',
           'automaticComments',

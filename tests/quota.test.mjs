@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { build } from 'esbuild'
+import { execFileSync } from 'node:child_process'
 import { mkdtempSync, writeFileSync, readFileSync, rmSync, existsSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -12,13 +13,20 @@ test('Account usage uses metadata-only interfaces and never starts a model turn'
   const outfile = join(dir, 'quota.mjs')
   await build({ entryPoints: ['desktop/quota.ts'], platform: 'node', bundle: true, format: 'esm', outfile })
   const { quotaInfo, codexIdentity } = await import(pathToFileURL(outfile))
+  // macOS may spend longer checking a new executable than a live usage probe allows.
+  // Start one CLI before measuring the probes and isolate each account in its own home.
+  const binary = join(dir, 'test-cli.mjs')
+  const script = readFileSync(new URL('./fixtures/quota-cli.mjs', import.meta.url), 'utf8')
+  writeFileSync(binary, `#!${process.execPath}\n${script}`, { mode: 0o700 })
+  writeFileSync(join(dir, 'quota-fixture.json'), '{}')
+  execFileSync(binary, ['--version'], { env: { HOME: dir }, timeout: 15000 })
+
   function mock(name, config = {}) {
     const work = mkdtempSync(join(dir, 'fixture-'))
-    const binary = join(work, 'test-cli')
     const log = join(work, 'calls')
     const key = name === 'Codex' ? 'CODEX_HOME' : 'CLAUDE_CONFIG_DIR'
     const env = {
-      HOME: dir,
+      HOME: work,
       PATH: '/usr/bin:/bin',
       [key]: join(work, 'fixture-home'),
       OPENAI_API_KEY: 'fake',
@@ -29,42 +37,7 @@ test('Account usage uses metadata-only interfaces and never starts a model turn'
       ANTHROPIC_BASE_URL: 'https://example.invalid',
       [name === 'Claude' ? 'CODEX_HOME' : 'CLAUDE_CONFIG_DIR']: 'other-provider',
     }
-    writeFileSync(
-      binary,
-      `#!${process.execPath}
-const config=${JSON.stringify(config)}
-const write=value=>require('node:fs').appendFileSync(${JSON.stringify(log)},JSON.stringify(value)+'\\n')
-const args=process.argv.slice(2)
-write({args,cwd:process.cwd(),env:process.env})
-const emit=row=>process.stdout.write(JSON.stringify(row)+'\\n')
-if (args[0]==='--version') {
-  console.log(config.version || '2.1.312 (Claude Code)')
-  process.exit(0)
-}
-if (config.hang) setInterval(()=>{},1000)
-require('node:readline').createInterface({input:process.stdin}).on('line',line=>{
-  const row=JSON.parse(line)
-  write({row})
-  if (config.hang) return
-  if (config.invalid) return process.stdout.write('malformed response\\n')
-  if (row.method==='initialize') {
-    emit({method:'irrelevant/status',params:{data:'not-for-ui'}})
-    emit({id:1,result:{userAgent:'test'}})
-  }
-  if (row.method==='account/read')
-    emit({id:2,result:{account:config.account || {type:'chatgpt',email:'studio@example.org',private:'not-for-ui'}}})
-  if (row.method==='account/rateLimits/read') {
-    if(config.error) return emit({id:3,error:{message:'not-for-ui'}})
-    emit({id:3,result:config.result})
-  }
-  if (row.type==='control_request') {
-    emit({type:'control_response',response:{request_id:'other',subtype:'success',response:{}}})
-    emit({type:'control_response',response:{request_id:'usage',subtype:'success',response:config.result}})
-  }
-})
-`,
-      { mode: 0o700 },
-    )
+    writeFileSync(join(work, 'quota-fixture.json'), JSON.stringify(config))
     return {
       get: (profile) => quotaInfo(name, binary, profile ? { ...env, [key]: join(work, profile) } : env),
       identity: () => codexIdentity(binary, env, AbortSignal.timeout(3000)),
@@ -76,7 +49,7 @@ require('node:readline').createInterface({input:process.stdin}).on('line',line=>
       verify: (call) => {
         assert.equal(existsSync(call.cwd), false)
         assert.equal(call.env[key], env[key])
-        assert.equal(call.env.HOME, dir)
+        assert.equal(call.env.HOME, work)
         assert.doesNotMatch(JSON.stringify(call.env), /fake|other-provider|example\.invalid/)
       },
     }

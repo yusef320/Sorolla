@@ -1,4 +1,5 @@
 import test from 'node:test'
+import { library } from './fixtures/library-worker.mjs'
 import assert from 'node:assert/strict'
 import { build } from 'esbuild'
 import { spawn } from 'node:child_process'
@@ -215,8 +216,8 @@ test('Process group termination escalates SIGTERM to SIGKILL and library writes 
 
   // 3. Atomic saveLibrary creates backup with no leftover .tmp files and recovers damaged main file.
   const libFile = join(root, 'studio.json')
-  const valid1 = JSON.stringify({ version: 1, projects: [{ id: 'p1', workspaces: [] }] })
-  const valid2 = JSON.stringify({ version: 1, projects: [{ id: 'p2', workspaces: [] }] })
+  const valid1 = library({ revision: 1 })
+  const valid2 = library({ revision: 2 })
   saveLibrary(libFile, valid1)
   saveLibrary(libFile, valid2)
   assert.ok(!readdirSync(root).some((name) => name.endsWith('.tmp')))

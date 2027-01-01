@@ -97,6 +97,10 @@ export type Proposal = {
 }
 export type FilePreview = { id: string; name: string; kind: Attachment['kind']; detail: string }
 export type Message = {
+  /** The design open at submission, even if the chat later switches designs. */
+  designId?: string
+  /** Accepted as live input to the current reply, not a separate turn. */
+  steered?: boolean
   codingChat?: string
   revisedDesign?: string
   files?: FilePreview[]
@@ -311,7 +315,7 @@ const untouched = (c: Chat) =>
 export const blank = (design: Design) =>
   isPlaceholder(design) && design.frames.every((f) => /<body[^>]*>\s*<\/body>/i.test(f.html))
 // A conversation about an empty canvas is still work. Keep showing it.
-export function atStart(_w: Workspace, design: Design, c: Chat) {
+export function atStart(design: Design, c: Chat) {
   return blank(design) && untouched(c)
 }
 // The first real design takes the placeholder's place, along with its empty chat.
@@ -393,7 +397,9 @@ Run tests and capture screenshots.`
     sessionTitle || subject || 'Coding session',
   )
   next.designId = design.id
-  w.chats.unshift(next)
+  // Prepend once. Shifting every old index through an Immer draft makes
+  // opening a chat increasingly expensive in long-lived workspaces.
+  w.chats = [next, ...w.chats]
   activateDesign(w, design.id, next.id)
   return next
 }
@@ -407,7 +413,7 @@ export function startChat(w: Workspace, provider?: Provider, model?: string) {
       ? chat()
       : chat(name, model ?? (prev && name === prev.provider ? inheritedModel(prev) : ''))
   next.designId = w.active
-  w.chats.unshift(next)
+  w.chats = [next, ...w.chats]
   attachChat(w, next.id)
   return next
 }

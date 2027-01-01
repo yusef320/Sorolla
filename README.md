@@ -20,9 +20,9 @@ When you want help, [connect a model](PROVIDERS.md) such as Claude Code or Codex
 
 ## Install on macOS
 
-**Apple silicon · macOS 26 or later · Beta 0.2.37**
+**Apple silicon · macOS 26 or later · Beta 0.2.38**
 
-[Download Sorolla](https://www.sorolla.app/Sorolla.dmg), open the disk image and drag the app into Applications. Already using the original 0.2.37? Quit Sorolla and replace it manually to get the open-source build. Your library stays on your Mac. [Check the download](https://www.sorolla.app/support/)
+[Download Sorolla](https://www.sorolla.app/Sorolla.dmg), open the disk image and drag the app into Applications. Already using Sorolla? Choose **Check now** in **Settings → Updates & feedback** or quit and replace the app manually. Your library stays on your Mac. [Check the download](https://www.sorolla.app/support/)
 
 ## Try a project
 
@@ -69,8 +69,9 @@ Development uses a separate library. Installed CLI accounts and any projects you
 | Command | What it does |
 | --- | --- |
 | `npm test` | Runs the default suite with temporary files and synthetic providers. |
+| `npm run test:headless` | Runs Node and offline Chrome tests without launching Electron. |
 | `npm run test:pr` | Runs the pull request checks, including Chrome tests and a native build. |
-| `npm run package` | Builds a local app in `release/0.2.37/`. |
+| `npm run package` | Builds a local app in `release/0.2.38/`. |
 | `npm run preview` | Opens the local package with its own preview library. |
 
 ## Contribute

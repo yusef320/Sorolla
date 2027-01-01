@@ -633,12 +633,15 @@ function base64(bytes: Uint8Array) {
 function projectFiles(
   files: Files,
   inert: Files,
-  { root, frames, claude }: ReturnType<typeof readComponents>,
+  { root, claude }: ReturnType<typeof readComponents>,
   assets: Map<string, Asset>,
+  screens: Screen[],
   manifest?: string,
 ) {
   const out = { ...claude.files }
-  const shown = new Set(frames.map((f) => root + f.dc.path))
+  // Static .dc.html pages also become frames. A second copy in the library
+  // would be discovered as another artboard when the ZIP is reopened.
+  const shown = new Set(screens.map((screen) => screen.path).filter(isComponent))
   for (const [path, bytes] of [...files, ...inert]) {
     if (shown.has(path) || path === manifest) continue
     // Files next to project/, such as a readme, go back where they were.
@@ -744,13 +747,17 @@ export async function importDesign(
     const doc = parse(html)
     if (doc.querySelectorAll('*').length > 25000) throw Error(tooDense)
     const scripted = !!doc.querySelector('script,iframe,canvas,sc-if,dc-import')
+    // Read the bounded dimensions before unpackComponent removes metadata.
+    const savedSize = doc.head
+      .querySelector<HTMLMetaElement>('meta[name="sorolla-size"]')
+      ?.content.match(/^(\d{1,4})x(\d{1,4})$/)
     const preview = unpackComponent(doc, warnings)
     const presentation =
       bundle.slides || !!doc.querySelector(stageSelector + ', .slides > section, body > section.slide')
     const defaultW = presentation ? 1920 : 1440,
       defaultH = presentation ? 1080 : 900
-    source.w = dimension(source.w ?? preview?.width, defaultW)
-    source.h = dimension(source.h ?? preview?.height, defaultH)
+    source.w = dimension(source.w ?? preview?.width ?? savedSize?.[1], defaultW)
+    source.h = dimension(source.h ?? preview?.height ?? savedSize?.[2], defaultH)
     embed(doc, source.path, bundle.css)
     splitPages(doc, source, !!bundle.slides, (item) => {
       if (screens.length >= 48) throw Error(tooMany)
@@ -830,10 +837,11 @@ export async function importDesign(
     heading: '',
     ...((components.frames.length || bundle.manifest) && {
       claude: {
+        importedName: title,
         index:
           bundle.manifest &&
           new TextDecoder('utf-8', { ignoreBOM: true }).decode(files.get(bundle.manifest)),
-        files: projectFiles(files, inert, components, assets, bundle.manifest),
+        files: projectFiles(files, inert, components, assets, screens, bundle.manifest),
       },
     }),
   }

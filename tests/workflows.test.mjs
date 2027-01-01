@@ -84,16 +84,6 @@ const handlers = {
   ask:(event,id,provider,prompt,model,images=[],options)=>{
     const payload=JSON.parse(prompt.trim().split('\n').at(-1))
     globalThis.turns.push({id,provider,model,payload,images,options})
-    if(payload.purpose==='design-system'){
-      return JSON.stringify({answer:'A sea-blue accent for the display face.',name:'Tide',tokens:{
-        color:{tokens:[
-          {name:'background',value:'#FFFAF3'},{name:'foreground',value:'#151927'},{name:'accent',value:'#195BD0'}
-        ]},
-        type:{families:{heading:'Georgia, serif',body:'"Helvetica Neue", sans-serif'}},
-        radius:{tokens:[{name:'radius',value:'8px'}]},
-        spacing:{tokens:[{name:'space',value:'10px'}]}
-      }})
-    }
     if(payload.videoStudio){
       return JSON.stringify({answer:'Review this camera move.',media:{
         kind:'video',prompt:'A slow push toward a walnut speaker in amber light.',duration:6
@@ -120,7 +110,15 @@ const handlers = {
       // A completion can race the last activity events on a separate IPC channel.
       return JSON.stringify({answer:'Consistent hierarchy throughout.',title:'Typography review',edits:[]})
     }
-    if(payload.conversation.at(-1)?.text.includes('Create a deck')){
+    const request=payload.conversation.at(-1)?.text
+    // A provider must not edit the existing design during a new design request.
+    if(payload.creationBrief && request==='Create a website about fjords'){
+      const active=payload.designs.find(d=>d.id===payload.active)
+      return JSON.stringify({answer:'Updated the cover.',edits:[
+        {frame:active.frames[0].id,id:'headline',text:'Fjords'}
+      ]})
+    }
+    if(request?.includes('Create a deck')){
       return JSON.stringify({answer:'Review this deck.',create:{
         name:'Coastal escapes',kind:'slides',frames:[
           {name:'Cover',html:'<html><body><h1>Coastal escapes</h1></body></html>'},
@@ -128,7 +126,6 @@ const handlers = {
         ]
       }})
     }
-    const request=payload.conversation.at(-1)?.text
     // Both targets exist, but the other design is indexed without markup.
     // Even guessing its element ID must reject the entire batch.
     if(request==='Revise this website'){
@@ -307,15 +304,8 @@ async function studio(t, { defaultPanels = false, archive, sourceHtml = inputHtm
   }
 }
 
-const click = async (scope, title) => {
-  const button = scope.getByTitle(title, { exact: true }).and(scope.locator('button')).first()
-  await button.click()
-  // The next gesture uses a measured canvas point. Wait for the new layout
-  // before measuring, including when Chromium animates a hidden test window.
-  if (['Toggle sidebar', 'Show chat', 'Close chat'].includes(title)) {
-    await button.page().evaluate(() => document.activeViewTransition?.finished)
-  }
-}
+const click = (scope, title) =>
+  scope.getByTitle(title, { exact: true }).and(scope.locator('button')).first().click()
 const board = (page, id) =>
   page.locator(id ? '.board[data-frame="' + id + '"]' : '.board[data-frame]').first()
 const inside = (page, selector, id) => board(page, id).frameLocator('iframe').locator(selector)
@@ -363,13 +353,11 @@ async function createFolder(page, name) {
   await dialog.getByRole('button', { name: 'Create folder', exact: true }).click()
   await dialog.waitFor({ state: 'hidden' })
 }
-async function blankSlides(page) {
-  await click(page.locator('.tabs'), 'New design')
+async function submitBrief(page, idea) {
+  await click(page.locator('.sidebar'), 'New design')
   const picker = page.getByRole('dialog', { name: 'New design' })
-  await click(picker, 'Format · Auto')
-  await click(picker, 'Slides')
-  await click(picker, 'Blank canvas')
-  await picker.waitFor({ state: 'hidden' })
+  await picker.getByLabel('Design idea').fill(idea)
+  await click(picker, 'Generate design')
 }
 
 async function chooseHarness(panel, provider) {
@@ -543,22 +531,19 @@ test('a blank video opens the clip editor without sending a prompt and survives 
   )
 })
 
-test('a video brief opens an independent conversation and an editable proposal before any media request', async (t) => {
+test('a video chat offers an editable ElevenLabs proposal before any media request', async (t) => {
   const session = await studio(t, { defaultPanels: true })
   const { page } = session
   const start = await session.saved(({ d }) => d.kind === 'slides', 'initial deck')
-  await click(page.locator('.sidebar'), 'New design')
-  const picker = page.getByRole('dialog', { name: 'New design' })
-  const idea = 'Create a six-second video of a walnut speaker at sunset.'
-  await picker.getByLabel('Design idea').fill(idea)
-  await click(picker, 'Format · Auto')
-  await click(picker, 'Video')
-  await chooseDesignModel(picker, 'Claude', 'claude-sonnet-5-6')
+  await addDesign(page, 'video', 'Speaker')
+  const panel = page.getByLabel('Design chat')
+  await chooseHarness(panel, 'Claude')
+  const idea = 'Create a six-second video of a walnut speaker at sunset with ElevenLabs.'
   assert.deepEqual(await session.turns(), [])
-  await click(picker, 'Generate design')
+  await ask(page, idea)
   const stage = page.getByRole('main', { name: 'Video project' })
   await stage.locator('.mq-stage-empty').waitFor()
-  await click(page.getByLabel('Design chat'), 'Review video options')
+  await click(panel, 'Review video options')
   const prompt = stage.getByLabel('Media prompt')
   assert.equal(await prompt.inputValue(), 'A slow push toward a walnut speaker in amber light.')
   assert.equal(await stage.getByLabel('Video length').inputValue(), '6')
@@ -576,6 +561,7 @@ test('a video brief opens an independent conversation and an editable proposal b
   assert.equal(provider, 'Claude')
   assert.equal(model, 'claude-sonnet-5-6')
   assert.equal(payload.videoStudio, true)
+  assert.equal(payload.externalVideo, true)
   assert.equal(payload.active, film.d.id)
   assert.deepEqual(payload.designs.find((d) => d.id === film.d.id).frames, [])
   assert.deepEqual(
@@ -868,12 +854,11 @@ test('subscription and API provider choices are distinct, and stopping a turn re
   const modal = page.getByRole('dialog', { name: 'Settings' })
   assert.equal(await modal.getByTitle('Providers', { exact: true }).getAttribute('aria-pressed'), 'true')
   await click(modal, 'API providers')
-  assert.match(await modal.innerText(), /charge per request/i)
+  await modal.getByText('API usage is billed separately.').waitFor()
   for (const name of ['OpenAI API', 'Anthropic API', 'Gemini API'])
     await modal.getByLabel(name + ' key', { exact: true }).waitFor()
   await click(modal, 'Done')
   await chooseHarness(panel, 'Gemini API')
-  assert.equal(await panel.locator('.fp-paid').count(), 0)
   await click(panel, 'Choose model')
   const menu = panel.getByRole('dialog', { name: 'Choose model' })
   const active = menu.locator('button[data-provider="Gemini API"][aria-pressed="true"]')
@@ -881,7 +866,6 @@ test('subscription and API provider choices are distinct, and stopping a turn re
   await page.keyboard.press('Escape')
   await menu.waitFor({ state: 'hidden' })
   await chooseHarness(panel, 'Claude')
-  assert.equal(await panel.locator('.fp-paid').count(), 0)
   await chooseCatalogModel(panel, 'claude-opus-5-6')
   await ask(page, 'Wait for review')
   await panel.getByText('Preparing review', { exact: false }).waitFor()
@@ -1139,6 +1123,12 @@ test('An opt-in project file restores designs with fresh chats after leaving the
   assert.equal(restored.thread.designId, restored.d.id)
 })
 
+// A linked folder shares a relative file listing. File contents require an explicit read.
+function assertProjectIndex({ linkedProject, ...prompt }, files) {
+  assert.deepEqual(linkedProject, { name: 'Sample repository', files, omitted: 0 })
+  assert.doesNotMatch(JSON.stringify(prompt), /Isolated sample|Sample repository|theme\.css/)
+}
+
 test('repository workspaces are isolated, reopen without duplication and preserve edits across chats', async (t) => {
   const session = await studio(t)
   const { page } = session
@@ -1171,7 +1161,7 @@ test('repository workspaces are isolated, reopen without duplication and preserv
   const [turn] = await session.turns()
   assert.equal(turn.payload.designs.length, 1)
   assert.equal(turn.payload.designs[0].kind, 'poster')
-  assert.doesNotMatch(JSON.stringify(turn.payload), /Isolated sample|Sample repository/)
+  assertProjectIndex(turn.payload, ['sample.html'])
   await designRow(page, imported.d.id).click()
   const restored = await session.saved(({ w }) => w.id === main.w.id, 'first workspace')
   assert.deepEqual(restored.w.data, imported.w.data)
@@ -1367,16 +1357,15 @@ test('save failures keep the last good file and pending edits until the Cmd+S ac
   assert.ok(Math.abs((await point(reopened, heading)).x - start.x - 27) < 2)
 })
 
-test('a blank deck and a new design from chat coexist, remain editable and survive relaunch', async (t) => {
+test('a blank canvas and a deck created in chat coexist, remain editable and survive relaunch', async (t) => {
   const session = await studio(t)
   const { page } = session
-  await blankSlides(page)
-  const blank = await session.saved(({ d }) => d.name === 'Untitled slides', 'blank presentation')
-  assert.equal(blank.d.kind, 'slides')
+  await click(page.locator('.tabs'), 'New design')
+  await click(page.getByRole('dialog', { name: 'New design' }), 'Blank canvas')
+  const blank = await session.saved(({ d }) => d.kind === 'free', 'blank canvas')
   assert.equal(blank.d.frames.length, 1)
   assert.equal((await inside(page, 'body[data-s]').innerText()).trim(), '')
-  const rail = page.locator('.rail')
-  assert.equal(await rail.locator('.thumb').count(), 1)
+  assert.deepEqual(await session.turns(), [])
   await showChat(page)
   const panel = page.getByLabel('Design chat')
   await click(panel, 'New chat')
@@ -1396,7 +1385,6 @@ test('a blank deck and a new design from chat coexist, remain editable and survi
       previous,
     )
   }
-  assert.equal(await panel.getByTitle('Add design').count(), 0)
   await panel.getByTitle('Open design').waitFor()
   await click(panel, 'Preview design')
   const preview = page.locator('.preview')
@@ -1406,6 +1394,7 @@ test('a blank deck and a new design from chat coexist, remain editable and survi
   await page.keyboard.press('Escape')
   await preview.waitFor({ state: 'hidden' })
   assert.deepEqual(session.read().w.data, generated.w.data, 'preview does not modify existing work')
+  const rail = page.locator('.rail')
   assert.equal(await rail.locator('.thumb').count(), 2)
   assert.ok(await page.getByTitle('Present', { exact: true }).isEnabled())
   assert.ok(await rail.getByTitle('Add slide', { exact: true }).isEnabled())
@@ -1450,8 +1439,8 @@ test('a blank deck and a new design from chat coexist, remain editable and survi
   )
   const reopened = await session.relaunch()
   await inside(reopened, 'h1', cover.id).filter({ hasText: edited }).waitFor()
-  await click(reopened.locator('.tabs'), 'Untitled slides')
-  const after = await session.saved(({ d }) => d.id === blank.d.id, 'return to original blank deck')
+  await click(reopened.locator('.tabs'), blank.d.name)
+  const after = await session.saved(({ d }) => d.id === blank.d.id, 'return to original blank canvas')
   assert.deepEqual(after.d, blank.d)
 })
 
@@ -1501,7 +1490,7 @@ test('repository styles from a local scan follow new slides, chat and layouts ac
   const { references, ...shared } = turn.payload.designSystem
   assert.deepEqual(shared, styles)
   assert.match(references, /--accent: #bc1a73/i)
-  assert.equal(JSON.stringify(turn.payload).includes('theme.css'), false)
+  assertProjectIndex(turn.payload, ['sample.html', 'theme.css'])
   assert.equal(readFileSync(source, 'utf8'), sample)
   await session.relaunch()
   assert.deepEqual(session.read().w.data.brand, saved.w.data.brand)
@@ -1584,6 +1573,10 @@ async function rowAction(row, name) {
   await row.click({ button: 'right' })
   await row.page().getByRole('menuitem', { name, exact: true }).click()
 }
+async function showDesignChats(page, id) {
+  const design = designRow(page, id)
+  if ((await design.getAttribute('aria-expanded')) === 'false') await rowAction(design, 'Show chats')
+}
 async function addFolder(page, name) {
   await click(page.locator('.sidebar'), 'Add folder')
   await page.getByRole('menuitem', { name, exact: true }).click()
@@ -1600,34 +1593,25 @@ async function prepareMove(session) {
   const destination = await session.saved(({ w }) => w.name === 'Campaign', 'destination workspace')
   await designRow(page, source.d.id).click()
   await session.saved(({ w }) => w.id === source.w.id, 'return to original workspace')
-  await rowAction(designRow(page, source.d.id), 'Show chats')
   await showChat(page)
+  await showDesignChats(page, source.d.id)
   const panel = page.getByLabel('Design chat')
   await panel.waitFor()
   return { source, destination, panel, row: chatRow(page, source.thread.id) }
 }
 
-test('sidebar has a static title, a new design action and matching provider marks on the toolbar and composer', async (t) => {
+test('opening a new design and switching providers in the composer sends no requests', async (t) => {
   const session = await studio(t)
   const { page } = session
   await click(page, 'Toggle sidebar')
   const sidebar = page.locator('.sidebar')
-  await sidebar.getByRole('heading', { name: 'Sorolla', exact: true }).waitFor()
-  assert.equal(await sidebar.locator('h1 button, button h1, h1[role=button]').count(), 0)
-  assert.equal(await sidebar.getByTitle('Sorolla menu').count(), 0)
-  assert.doesNotMatch(await sidebar.innerText(), /Accounts & settings/i)
   await click(sidebar, 'New design')
-  await click(page.getByRole('dialog', { name: 'New design' }), 'Close')
+  const picker = page.getByRole('dialog', { name: 'New design' })
+  await picker.getByLabel('Design idea').press('Escape')
+  await picker.waitFor({ state: 'hidden' })
   await showChat(page)
   const panel = page.getByLabel('Design chat')
-  const composer = panel.getByTitle('Choose model', { exact: true }).locator('.cp-mark')
-  for (const provider of [...harnesses, 'Codex']) {
-    await chooseHarness(panel, provider)
-    await composer.waitFor({ state: 'visible' })
-    assert.equal(await composer.getAttribute('data-name'), provider)
-    await composer.evaluate((img) => img.decode())
-    assert.ok(await composer.evaluate((img) => img.naturalWidth > 0))
-  }
+  for (const provider of [...harnesses, 'Codex']) await chooseHarness(panel, provider)
   assert.deepEqual(await session.turns(), [])
 })
 
@@ -1660,10 +1644,9 @@ test('drag chat to a workspace preserves history, draft and provider while futur
   )
   await click(panel, 'Close chat')
   // The conversation is now listed under the deck it created.
-  await rowAction(designRow(page, original.d.id), 'Show chats')
-  const button = row
-  assert.equal(await button.evaluate((el) => el.draggable), true)
-  await button.dragTo(spaceRow(page, destination.w.id))
+  await showDesignChats(page, original.d.id)
+  assert.equal(await row.evaluate((el) => el.draggable), true)
+  await row.dragTo(spaceRow(page, destination.w.id))
   const moved = await session.saved(
     ({ w, thread }) => w.id === destination.w.id && thread.id === original.thread.id,
     'dropped chat selected at destination',
@@ -1752,7 +1735,7 @@ test('move chat by keyboard across repositories keeps the active source conversa
   await click(panel, 'New chat')
   const activeSource = await session.saved(({ w }) => w.chats.length === 2, 'second source chat')
   const row = chatRow(page, linked.thread.id)
-  await rowAction(designRow(page, linked.d.id), 'Show chats')
+  await showDesignChats(page, linked.d.id)
   await row.focus()
   await page.keyboard.press('Shift+F10')
   await page.getByRole('menuitem', { name: 'Move to folder…' }).focus()
@@ -1788,10 +1771,9 @@ test('move chat guards reject a same-workspace drop and disable transfers until 
   const session = await studio(t)
   const { page } = session
   const { source, destination, panel, row } = await prepareMove(session)
-  const thread = row
   const move = page.getByRole('menuitem', { name: 'Move to folder…' })
   const before = session.read().w
-  await thread.dragTo(spaceRow(page, source.w.id))
+  await row.dragTo(spaceRow(page, source.w.id))
   await page.waitForTimeout(400)
   assert.deepEqual(session.read().w, before)
   await ask(page, 'Wait for review')
@@ -1799,8 +1781,8 @@ test('move chat guards reject a same-workspace drop and disable transfers until 
   await row.click({ button: 'right' })
   assert.ok(await move.isDisabled())
   await page.keyboard.press('Escape')
-  assert.equal(await thread.evaluate((el) => el.draggable), false)
-  await thread.dragTo(spaceRow(page, destination.w.id))
+  assert.equal(await row.evaluate((el) => el.draggable), false)
+  await row.dragTo(spaceRow(page, destination.w.id))
   assert.equal(session.read().w.id, source.w.id)
   await session.finish()
   const completed = await session.saved(
@@ -1810,7 +1792,7 @@ test('move chat guards reject a same-workspace drop and disable transfers until 
   assert.equal(completed.thread.id, source.thread.id)
   assert.equal(completed.w.id, source.w.id)
   assert.deepEqual(workspaceById(completed.state, destination.w.id), destination.w)
-  await until(() => thread.evaluate((el) => el.draggable), 'move re-enabled')
+  await until(() => row.evaluate((el) => el.draggable), 'move re-enabled')
   await row.click({ button: 'right' })
   assert.ok(await move.isEnabled())
   assert.equal((await session.turns()).length, 1)
@@ -2022,8 +2004,7 @@ test('composer uploads stay with the draft chat and removed files never reach th
   await session.saved(({ thread }) => thread.id !== source.thread.id, 'new chat')
   assert.equal(await panel.locator('[title^="Remove · "]').count(), 0)
   await click(page, 'Toggle sidebar')
-  if (!(await chatRow(page, source.thread.id).isVisible()))
-    await click(page.locator('.sidebar'), 'Show chats for ' + source.d.name)
+  await showDesignChats(page, source.d.id)
   await chatRow(page, source.thread.id).click()
   await click(panel, 'Remove · review.md')
   await click(panel, 'Remove · ridge.jpg')
@@ -2333,46 +2314,6 @@ test('chat resize and settings survive reopening, and the model picker excludes 
   assert.deepEqual(await session.turns(), [])
 })
 
-test('design-system brief previews and undoes suggestions without sharing workspace content or editing the deck', async (t) => {
-  const session = await studio(t, { defaultPanels: true })
-  const { page } = session
-  const start = await session.saved(({ d }) => d.kind === 'slides', 'initial deck')
-  await click(page, 'Design menu')
-  await click(page.locator('.design-popover'), 'Design system')
-  const dialog = page.getByRole('dialog', { name: 'Design system' })
-  const brief = dialog.locator('.sw-composer textarea')
-  const accent = dialog.getByLabel('accent value', { exact: true })
-  const request = 'Try an ocean blue palette and a classic serif.'
-  await brief.fill(request)
-  await click(dialog, 'Send')
-  await dialog.getByText('A sea-blue accent for the display face.').waitFor()
-  assert.equal(await accent.inputValue(), '#195BD0')
-  assert.deepEqual(session.read().w.data, start.w.data)
-  const [first] = await session.turns()
-  assert.equal(first.payload.purpose, 'design-system')
-  assert.deepEqual(first.payload.conversation, [{ role: 'user', text: request }])
-  assert.deepEqual(Object.keys(first.payload).sort(), ['attachments', 'conversation', 'purpose'])
-  assert.deepEqual(first.payload.attachments, [])
-  assert.equal(first.provider, start.thread.provider)
-  assert.deepEqual(first.images, [])
-  await click(dialog, 'Undo this change')
-  assert.equal(await accent.count(), 0)
-  await brief.fill('Bring back the blue palette.')
-  await click(dialog, 'Send')
-  await until(async () => (await session.turns()).length === 2, 'second request')
-  await accent.waitFor()
-  await click(dialog, 'Save system')
-  const { w, d, thread } = await session.saved(
-    ({ w }) => w.data.brand?.name === 'Tide',
-    'approved design system',
-  )
-  assert.equal(w.data.brand.heading, 'Georgia')
-  assert.equal(w.data.brand.accent, '#195BD0')
-  assert.deepEqual(d, start.d)
-  assert.deepEqual(thread.messages, [])
-  assert.equal((await session.turns())[1].payload.conversation.length, 3)
-})
-
 test('response options reach the selected model and the named conversation retains usage and tool activity', async (t) => {
   const session = await studio(t, { defaultPanels: true })
   const { page } = session
@@ -2390,7 +2331,7 @@ test('response options reach the selected model and the named conversation retai
     'assistant with usage',
   )
   assert.equal(thread.name, 'Typography review')
-  await rowAction(designRow(page, thread.designId), 'Show chats')
+  await showDesignChats(page, thread.designId)
   await chatRow(page, thread.id).getByText(thread.name, { exact: true }).waitFor()
   const [turn] = await session.turns()
   assert.equal(turn.model, 'gpt-6-astra')
@@ -2566,19 +2507,14 @@ test('sending a single anchored comment preserves unsent drafts and their file a
   assert.ok(!JSON.stringify(turn.payload).includes(draft))
 })
 
-test('a stopped design brief and a rejected format preserve the editor, previous conversation and retry path', async (t) => {
+test('a stopped brief and an invalid edit preserve the editor, previous conversation and retry path', async (t) => {
   const session = await studio(t, { defaultPanels: true })
   const { page } = session
   const original = await session.saved(({ d }) => d.kind === 'slides', 'starter')
   const panel = page.getByLabel('Design chat')
   const box = panel.getByLabel('Message', { exact: true })
   await box.fill('Private draft in earlier chat')
-  await click(page.locator('.sidebar'), 'New design')
-  const picker = page.getByRole('dialog', { name: 'New design' })
-  await picker.getByLabel('Design idea').fill('Wait for review')
-  await click(picker, 'Format · Auto')
-  await click(picker, 'Slides')
-  await click(picker, 'Generate design')
+  await submitBrief(page, 'Wait for review')
   await panel.getByText('Preparing review').waitFor()
   await click(panel, 'Stop')
   const stopped = await session.saved(
@@ -2587,26 +2523,21 @@ test('a stopped design brief and a rejected format preserve the editor, previous
   )
   assert.equal(stopped.thread.draft, 'Wait for review')
   assert.deepEqual(stopped.w.data, original.w.data)
-  assert.equal(stopped.thread.creating, 'slides')
-  assert.equal((await session.turns())[0].payload.creationBrief.kind, 'slides')
+  assert.equal(stopped.thread.creating, 'auto')
+  assert.equal((await session.turns())[0].payload.creationBrief.kind, 'auto')
   assert.ok(!JSON.stringify(await session.turns()).includes('Private draft'))
   await click(page, 'Back to editor')
   assert.equal(await box.inputValue(), 'Private draft in earlier chat')
-  await click(page.locator('.sidebar'), 'New design')
-  await picker.getByLabel('Design idea').fill('Create a deck about fjords')
-  await click(picker, 'Format · Auto')
-  await click(picker, 'Website')
-  await click(picker, 'Generate design')
+  await submitBrief(page, 'Create a website about fjords')
   const failed = await session.saved(
-    ({ thread }) => thread.messages.at(-1)?.text.includes('selected format'),
-    'wrong format rejected',
+    ({ thread }) => thread.id !== stopped.thread.id && thread.messages.at(-1)?.role === 'error',
+    'edit rejected during creation',
   )
-  assert.equal(failed.thread.creating, 'website')
+  assert.match(failed.thread.messages.at(-1).text, /No existing designs were changed/)
+  assert.equal(failed.thread.creating, 'auto')
   assert.deepEqual(failed.w.data, original.w.data)
   await click(page, 'Back to editor')
-  await click(page.locator('.sidebar'), 'New design')
-  await picker.getByLabel('Design idea').fill('Create a deck about islands')
-  await click(picker, 'Generate design')
+  await submitBrief(page, 'Create a deck about islands')
   const generated = await session.saved(({ d }) => d.name === 'Coastal escapes', 'retry created the deck')
   assert.equal(generated.thread.creating, undefined)
   assert.equal(generated.w.data.designs.length, original.w.data.designs.length + 1)
@@ -2864,114 +2795,4 @@ test('chat preferences control actual request history, instructions and send key
   )
   assertGeneralRequest(payload)
   assert.equal(await reopened.locator('.preview').count(), 0)
-})
-
-test('the sidebar groups one-line chats under their design and starts new ones on the chosen design', async (t) => {
-  const session = await studio(t, { defaultPanels: true })
-  const { page } = session
-  const side = page.locator('.sidebar')
-  const start = await session.saved(({ d }) => d.kind === 'slides', 'initial design')
-  const first = side.locator('.sb-group[data-design="' + start.d.id + '"]')
-  assert.equal(await side.locator('.side-heading img').count(), 0)
-  assert.equal(await side.locator('.side-actions [title="New chat"]').count(), 0)
-  assert.equal(await side.locator('.side-actions [title="Design systems"]').count(), 1)
-  await click(side, 'Design systems')
-  const systems = page.getByRole('dialog', { name: 'Design systems', exact: true })
-  await systems.getByRole('button', { name: 'Create design system' }).waitFor()
-  await page.keyboard.press('Escape')
-  await systems.waitFor({ state: 'hidden' })
-  const folder = spaceRow(page, start.w.id)
-  await rowAction(folder, 'Folder settings')
-  const details = page.getByRole('dialog', { name: 'Folder settings', exact: true })
-  await details.getByLabel('Design system', { exact: true }).waitFor()
-  await page.keyboard.press('Escape')
-  await details.waitFor({ state: 'hidden' })
-  assert.deepEqual(session.read().w.data, start.w.data)
-  assert.deepEqual(await session.turns(), [])
-  await click(side, 'Import design')
-  assert.match(await page.getByRole('dialog').innerText(), /Claude Design/)
-  await click(page.getByRole('dialog'), 'Close')
-  await create(page, 'Poster', 'Spring season')
-  const poster = await session.saved(({ d }) => d.name === 'Spring season', 'other design')
-  const second = side.locator('.sb-group[data-design="' + poster.d.id + '"]')
-  await rowAction(designRow(page, start.d.id), 'New chat')
-  const chat = await session.saved(
-    ({ d, w }) => d.id === start.d.id && w.chats.length === 3,
-    'new chat on existing inactive design',
-  )
-  assert.notEqual(chat.thread.id, start.thread.id)
-  assert.equal(chat.thread.designId, start.d.id)
-  await first.locator('.sb-chat[data-highlight]').waitFor()
-  assert.equal(await first.locator('.sb-chat').count(), 2)
-  assert.equal(await second.locator('.sb-chat-toggle').getAttribute('aria-expanded'), 'false')
-  await ask(page, 'Review the pacing of this presentation for a live event with a long title')
-  await session.saved(({ thread }) => thread.messages.length === 2, 'long title')
-  const designName = await designRow(page, start.d.id).locator('.sb-name').boundingBox()
-  const thread = first.locator('.sb-chat[aria-current] .sb-name')
-  assert.ok((await thread.boundingBox()).x > designName.x, 'chat names are indented under their design')
-  assert.equal(await thread.evaluate((el) => getComputedStyle(el).whiteSpace), 'nowrap')
-  await click(first, 'Hide chats for Forma')
-  await first.locator('.sb-chat').first().waitFor({ state: 'hidden' })
-  await click(first, 'Show chats for Forma')
-  await designRow(page, poster.d.id).click()
-  await session.saved(({ thread }) => thread.id === poster.thread.id, 'back to poster chat')
-  const restored = await session.relaunch()
-  assert.equal(await restored.locator('.sidebar .sb-group').count(), 2)
-  await restored.locator('.sb-chat[data-highlight]').waitFor()
-  assert.equal(
-    await restored.locator('.sidebar [data-highlight]').getAttribute('data-row'),
-    'chat-' + poster.thread.id,
-  )
-})
-
-test('panel transitions preserve the draft and fit, tolerate rapid toggles and respect reduced motion', async (t) => {
-  const session = await studio(t, { defaultPanels: true })
-  const { page } = session
-  const draft = page.getByLabel('Message', { exact: true })
-  await draft.fill('Hold this draft')
-  const cover = page.locator('.board[data-frame]').first()
-  const original = await cover.boundingBox()
-  assert.equal(await page.getByTitle('Show chat', { exact: true }).count(), 0)
-  await page.emulateMedia({ reducedMotion: 'no-preference' })
-  const result = await page.evaluate(async () => {
-    document.querySelector('.cp-chat [title="Close chat"]').click()
-    const active = document.activeViewTransition
-    if (!active) return { focused: document.hasFocus() && !document.hidden, animated: false }
-    await active.ready
-    const animated = document.getAnimations().some((a) => a.animationName === 'panel-out')
-    await active.finished
-    return { focused: true, animated }
-  })
-  if (result.focused) assert.ok(result.animated, 'Chat should slide away')
-  await page.locator('.cp-chat').waitFor({ state: 'hidden' })
-  await until(async () => (await cover.boundingBox()).width > original.width, 'canvas expanded')
-  const navigation = page.getByRole('group', { name: 'Navigation' })
-  const commands = await navigation
-    .locator('button')
-    .evaluateAll((nodes) => nodes.map((node) => node.title))
-  assert.equal(commands[0], 'Toggle sidebar')
-  assert.equal(commands.at(-1), 'Show chat')
-  await click(navigation, 'Show chat')
-  assert.equal(await draft.inputValue(), 'Hold this draft')
-  await until(
-    async () => Math.abs((await cover.boundingBox()).width - original.width) < 1,
-    'restored canvas',
-  )
-  await page.evaluate(async () => {
-    document.querySelector('.cp-chat [title="Close chat"]').click()
-    await document.activeViewTransition?.updateCallbackDone
-    document.querySelector('.navigator [title="Show chat"]').click()
-    await document.activeViewTransition?.finished
-  })
-  assert.equal(await draft.inputValue(), 'Hold this draft')
-  await page.emulateMedia({ reducedMotion: 'reduce' })
-  const noTransition = await page.evaluate(() => {
-    document.querySelector('[title="Toggle sidebar"]').click()
-    return !document.activeViewTransition
-  })
-  assert.ok(noTransition)
-  await page.locator('.sidebar').waitFor({ state: 'hidden' })
-  await click(page, 'Toggle sidebar')
-  await page.locator('.sidebar').waitFor()
-  assert.deepEqual(await session.turns(), [])
 })

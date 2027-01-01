@@ -14,11 +14,12 @@ import {artifact} from './src/templates'
 import {modify,renderHTML,textOnly} from './src/html'
 import {FrameView} from './src/Canvas'
 import {Preview} from './src/Present'
-import {linkScreens,showFrame} from './desktop/export-renderer'
+import {linkScreens} from './desktop/export-renderer'
 import './src/style.css'
 HTMLElement.prototype.requestFullscreen=()=>Promise.reject(new Error('Windowed fixture'))
 const root=createRoot(document.getElementById('root'))
 window.textOnly=textOnly
+window.renderHTML=renderHTML
 window.inspect=(kind,w=390,h=844)=>{
  const d=artifact(kind,'Forma',w,h)
  root.render(<div style={{display:'flex',justifyContent:'center',alignItems:'center',gap:32,height:'100vh',background:'#e7e7e8'}}>
@@ -31,16 +32,10 @@ window.openApp=(kind,device)=>{
 window.exportApp=async()=>{
  const d=artifact('prototype','Forma')
  const files=[]
- const iframe=document.createElement('iframe')
- iframe.setAttribute('sandbox','allow-same-origin')
- document.body.prepend(iframe)
- try{
-  for(const [i,b] of d.frames.entries()){
-    if(!i)modify(b,'headline',e=>e.textContent='Evenings in Florence')
-    await showFrame(renderHTML(b,[],false),b.w,b.h,false)
-    files.push(linkScreens(d.frames.length))
-  }
- }finally{iframe.remove()}
+ for(const [i,b] of d.frames.entries()){
+   if(!i)modify(b,'headline',e=>e.textContent='Evenings in Florence')
+   files.push(linkScreens(d.frames.length,renderHTML(b,[],false)))
+ }
  return files
 }
 window.inspect('prototype')
@@ -86,6 +81,24 @@ test('Phone templates stay editable, navigate in Preview and keep native interac
   }
   const editorial = page.frameLocator('iframe[title="Listening sessions"]')
   await editorial.getByRole('heading', { name: 'Listening sessions' }).waitFor()
+  const cached = await page.evaluate(() => {
+    const board = { html: '<body data-s="page"><img data-s="photo" src="&#64;asset(photo)"></body>' }
+    const assets = []
+    const render = () => window.renderHTML(board, assets, false)
+    const missing = render()
+    assets.push({ id: 'photo', data: 'data:image/png;base64,AAAA' })
+    const editor = window.renderHTML(board, assets)
+    const exported = render()
+    assets[0].data = 'data:image/png;base64,BBBB'
+    const changed = render()
+    assets.pop()
+    return { missing, editor, exported, changed, removed: render() }
+  })
+  assert.match(cached.editor, /caret-color:transparent/)
+  assert.doesNotMatch(cached.exported, /caret-color:transparent/)
+  assert.match(cached.exported, /base64,AAAA/)
+  assert.match(cached.changed, /base64,BBBB/)
+  assert.equal(cached.missing, cached.removed)
   await snap('pair')
   for (const [kind, w, h] of [
     ['prototype', 390, 844],
@@ -139,7 +152,7 @@ test('Phone templates stay editable, navigate in Preview and keep native interac
     await page.evaluate((k) => window.openApp(k), kind)
     const view = page.locator('.preview').frameLocator('iframe')
     await view.getByRole('heading', { name: 'Listening sessions' }).waitFor()
-    assert.equal(await page.locator('.preview .sd-device').count(), 1)
+    assert.equal(await page.locator('.preview .sd-device').count(), kind === 'mockup' ? 1 : 0)
     await snap(kind)
     await view.getByText('Before the bells', { exact: true }).click()
     await view.getByText(/a rooftop above the Arno/).waitFor()

@@ -1,7 +1,15 @@
 import { castDraft, original, current as snapshot, type Immutable } from 'immer'
 import { useSyncExternalStore } from 'react'
 import { running, hasBacklog } from './dispatch'
-import { canRemoveFolder, findFolder, moveDesign, removeChat, removeDesign, removeFolder } from './library'
+import {
+  canRemoveFolder,
+  findFolder,
+  moveDesign,
+  removeChat,
+  removeDesign,
+  removeFolder,
+  restoreFolder,
+} from './library'
 import { activateChat, activateDesign } from './model'
 import type { Asset, Design, Project, State, Workspace } from './model'
 import { isPlaceholder } from './start'
@@ -140,19 +148,14 @@ export function deleteFolder(folder: string) {
     if (removeFolder(s, folder, s.projects)) project = copy
   })
   if (!project) return
-  const { workspaces, ...details } = project
-  const index = workspaces.findIndex((w) => w.id === folder)
-  propose('Deleted “' + space.name + '”', () =>
+  const before = project
+  propose('Deleted “' + space.name + '”', () => {
+    let local = false
     update((s) => {
-      if (findFolder(s, folder)) return
-      let target = s.projects.find((p) => p.id === details.id)
-      if (!target) {
-        s.projects.splice(position, 0, { ...details, workspaces: [] })
-        target = s.projects[position]
-      }
-      target.workspaces.splice(index, 0, castDraft(space) as Workspace)
-    }),
-  )
+      local = restoreFolder(s, before, folder, position) === 'local'
+    })
+    if (local) notice('That project is already open. The previous folder was restored on this Mac.')
+  })
 }
 
 export function canDeleteFolder(state: State, id: string) {

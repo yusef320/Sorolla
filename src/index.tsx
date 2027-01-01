@@ -1,4 +1,3 @@
-import { isBinaryImport } from './import-formats'
 import { revealStudio } from './launch'
 import { SystemWindow } from './ChatFrame'
 import { childProgress } from './subagents'
@@ -87,7 +86,7 @@ import {
   type Board,
 } from './model'
 import { artifact, board, formats } from './templates'
-import { getElement, parse, normalize, renderHTML, modify, setText, uid } from './html'
+import { getElement, parse, normalize, renderFrames, modify, setText, uid } from './html'
 import { ExportDesign, exportNames, type ExportFormat } from './ExportDesign'
 import './type.css'
 import './style.css'
@@ -170,7 +169,7 @@ function Editor({
 }) {
   const db = useEditorDB(),
     { project, w, d, c } = current(db)
-  const starting = atStart(w, d, c)
+  const starting = atStart(d, c)
   const draft = useDraft(c, w.data.assets)
   const waitingForDesign = !!c.creating && !draft
   const [initialDraft, clearTransfer] = useState(() =>
@@ -256,6 +255,16 @@ function Editor({
   const [repo, setRepo] = useState(project.id)
   const [queue, setQueue] = useState<Record<string, string[]>>({})
   const [busy, work] = useState('')
+  const importing = useRef<symbol>(undefined)
+  useLayoutEffect(() => {
+    if (dialog !== 'import') return
+    return () => {
+      if (importing.current) {
+        importing.current = undefined
+        work('')
+      }
+    }
+  }, [dialog])
   const [savedError, error] = useState(saveError)
   const [toast, tell] = useState('')
   const [told, count] = useState(0)
@@ -435,20 +444,23 @@ function Editor({
           window.dispatchEvent(new CustomEvent('action', { detail: 'system' }))
       })
   }
-  async function generate({
-    auto,
-    kind,
-    device,
-    size,
-    text,
-    follow,
-    provider,
-    model,
-    options,
-    files,
-    sourceId,
-    design: file,
-  }: DesignBrief) {
+  async function generate(
+    {
+      auto,
+      kind,
+      device,
+      size,
+      text,
+      follow,
+      provider,
+      model,
+      options,
+      files,
+      sourceId,
+      design: file,
+    }: DesignBrief,
+    signal: AbortSignal,
+  ) {
     const prepare = (chat: Chat) => {
       chat.options = options
       chat.draft = text
@@ -457,7 +469,10 @@ function Editor({
     if (file) {
       // Open the imported design first, then ask for the change in its chat.
       const result = await importDesign(file)
-      if (current().w.id !== w.id || current().d.id !== d.id) return
+      signal.throwIfAborted()
+      const origin = current()
+      if (origin.w.id !== w.id || origin.d.id !== d.id || origin.c.id !== c.id)
+        throw Error('The active chat changed. Review the design before sending.')
       edit((_, space) => {
         space.data.designs.push(result.design)
         space.data.assets.push(...result.assets)
@@ -559,26 +574,23 @@ function Editor({
     setImportError('')
     open('import')
   }
-  async function importFile(file?: ImportSource) {
-    if (busy) return
+  async function importFile(source?: File | (() => Promise<ImportSource>)) {
+    if (busy || importing.current) return
+    // Closing and reopening Import must not accept an earlier chooser or folder read.
+    const token = (importing.current = Symbol())
+    const active = () => importing.current === token && current().w.id === w.id && current().d.id === d.id
     showImport()
     work('Importing design…')
     try {
+      let file = typeof source === 'function' ? await source() : source
+      if (!active()) return
       if (!file) {
         const picked = await window.studio.importFile('html')
-        if (!picked) return
-        file = new File(
-          [
-            isBinaryImport(picked.name)
-              ? Uint8Array.from(atob(picked.data), (c) => c.charCodeAt(0))
-              : picked.data,
-          ],
-          picked.name,
-        )
+        if (!picked || !active()) return
+        file = new File([picked.data], picked.name)
       }
       const result = await importDesign(file)
-      if (current().w.id !== w.id || current().d.id !== d.id || !document.querySelector('.import-drop'))
-        return
+      if (!active()) return
       add(result.design, result.assets)
       close()
       requestAnimationFrame(() =>
@@ -590,9 +602,12 @@ function Editor({
         ),
       )
     } catch (error) {
-      setImportError(cleanError(error))
+      if (active()) setImportError(cleanError(error))
     } finally {
-      work('')
+      if (importing.current === token) {
+        importing.current = undefined
+        work('')
+      }
     }
   }
   async function download(format: ExportFormat, handoff?: Handoff) {
@@ -601,7 +616,7 @@ function Editor({
     work('Exporting ' + exportNames[format] + '…')
     try {
       if (format === 'claude') {
-        const { files, missing } = exportProject(d, w.data.assets)
+        const { files, missing } = await exportProject(d, w.data.assets)
         const path = await window.studio.exportFile({
           format: 'claude',
           kind: d.kind,
@@ -618,17 +633,19 @@ function Editor({
         }
         return path
       }
+      const frames = many ? d.frames : [b]
+      const html = await renderFrames(frames, w.data.assets)
       const path = await window.studio.exportFile({
         format,
         handoff,
         kind: d.kind,
         name: many ? d.name : b.name,
         duration: d.duration,
-        frames: (many ? d.frames : [b]).map((f) => ({
+        frames: frames.map((f, index) => ({
           w: f.w,
           h: f.h,
           name: f.name,
-          html: renderHTML(f, w.data.assets, false),
+          html: html[index],
         })),
       })
       if (path) notice('Saved ' + path)
@@ -1155,6 +1172,8 @@ function Editor({
       }
       return
     }
+    // Menus can leave keyboard focus on their trigger outside the popover.
+    if (document.querySelector('.popover')) return
     // The composer keeps focus after a reply. With nothing typed, undo and redo
     // belong to the design that the reply just changed.
     const field = e.target as HTMLTextAreaElement
@@ -1768,7 +1787,7 @@ function App() {
     <Editor
       pendingProject={pendingProject}
       key={w.id + d.id}
-      chatOnly={chat && closedThread === c.id && !atStart(w, d, c)}
+      chatOnly={chat && closedThread === c.id && !atStart(d, c)}
       setChatOnly={(closed) => {
         if (closed) set(true)
         collapse(closed ? c.id : '')

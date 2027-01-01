@@ -250,11 +250,23 @@ main:has(> .canvas) {
 }
 .rail .thumbs .thumb.current > span {
   color: var(--ui-blue);
-  background: var(--ui-selection);
-  border-radius: var(--ui-radius-small);
 }
 .rail .thumbs .thumb.current > div {
   outline-color: var(--ui-focus);
+}
+/* The artwork already has a selection ring. Show keyboard focus on the
+   number, including when tabbing past a slide without selecting it. */
+.rail .thumbs .thumb:focus-visible {
+  outline: none;
+}
+.rail .thumbs .thumb:focus-visible > span {
+  color: var(--ui-on-action);
+  background: var(--ui-action);
+  border-radius: var(--ui-radius-small);
+}
+.rail .thumbs .thumb:focus-visible:not(.current) > div {
+  outline: 1px dashed var(--ui-focus);
+  outline-offset: 2px;
 }
 .rail footer {
   border-color: var(--ui-border);

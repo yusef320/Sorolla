@@ -76,6 +76,11 @@ async function prepare(dist) {
     },
     outfile: join(dist, 'main.cjs'),
   })
+  await build({
+    ...desktop,
+    entryPoints: ['desktop/library-worker.ts'],
+    outfile: join(dist, 'library-worker.cjs'),
+  })
   await build({ ...desktop, entryPoints: ['desktop/preload.ts'], outfile: join(dist, 'preload.cjs') })
   await build({
     stdin: {

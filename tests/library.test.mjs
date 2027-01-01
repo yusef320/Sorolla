@@ -140,6 +140,33 @@ test('Folder removal keeps one folder and the personal project', () => {
   )
 })
 
+test('undo after reopening a project preserves both versions with just one writer', () => {
+  const a = folder('a', [design('a1')], [chat('ca', 'a1')])
+  const b = folder('b', [design('b1')], [chat('cb', 'b1', { draft: 'Private draft' })])
+  const local = { id: 'local', path: '', name: 'Personal', workspaces: [a] }
+  const before = { id: 'old', path: '/repo', name: 'Repo', storage: 'file', workspaces: [b] }
+  const state = { current: 'b', projects: [local, structuredClone(before)] }
+  assert.equal(removeFolder(state, 'b', state.projects), true)
+  const reopened = { ...before, id: 'new', workspaces: [folder('c', [design('c1')], [chat('cc', 'c1')])] }
+  state.projects.push(reopened)
+  state.current = 'c'
+  assert.equal(library.restoreFolder(state, before, 'b', 1), 'local')
+  assert.deepEqual(
+    state.projects.filter((p) => p.path === '/repo'),
+    [reopened],
+  )
+  assert.equal(state.current, 'c')
+  const recovered = library.findFolder(state, 'b')
+  assert.equal(recovered.project.path, '')
+  assert.equal(recovered.project.storage, 'local')
+  assert.deepEqual(recovered.space, b)
+  assert.equal(canRemoveFolder(state.projects, 'a'), false)
+  assert.equal(removeFolder(state, 'b', state.projects), true)
+  assert.equal(removeFolder(state, 'c', state.projects), true)
+  library.restoreFolder(state, before, 'b', 1)
+  assert.deepEqual(state.projects, [local, before])
+})
+
 test('A moved design takes its chats, images, media and versions and leaves shared images behind', () => {
   const picture = { id: 'photo', name: 'Photo', data: 'data:image/png;base64,AA' }
   const from = folder(

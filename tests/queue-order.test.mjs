@@ -2,13 +2,13 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { withStudio } from '../scripts/studio-regression.mjs'
 
-async function begin({ page, reply }) {
+async function begin({ page, reply }, response = { answer: 'First answer' }) {
   const box = page.getByLabel('Message', { exact: true })
   const send = async (value) => {
     await box.fill(value)
     await box.press('Enter')
   }
-  await reply({ answer: 'First answer' })
+  await reply(response)
   await page.evaluate(() => {
     window.studio.fixture.pause = true
   })
@@ -84,6 +84,9 @@ test('Steering a waiting message keeps the composer open for more messages durin
     const promote = waiting.getByTitle('Send queued message now').last()
     assert.equal(await promote.innerText(), 'Steer')
     await promote.click()
+    const pending = page.getByLabel('Sending follow-up', { exact: true })
+    await pending.waitFor()
+    assert.match(await pending.innerText(), /Steer this one/)
     assert.equal(await box.inputValue(), 'Keep writing')
     await box.press('Enter')
     await send('And one more')
@@ -96,6 +99,18 @@ test('Steering a waiting message keeps the composer open for more messages durin
     await box.fill('Another steer')
     await click('Send follow-up now')
     await page.evaluate(() => window.accept())
+    await pending.waitFor({ state: 'hidden' })
+    const notes = page.locator('.cp-steer .cp-message-body')
+    await notes.nth(1).waitFor()
+    assert.equal(await page.locator('.cp-steer-label:visible').count(), 1)
+    await page.locator('.cp-chat').evaluate((el) => (el.style.width = '300px'))
+    await page.waitForFunction(() => {
+      const feed = document.querySelector('.cp-feed')
+      return feed.scrollHeight - feed.clientHeight - feed.scrollTop < 2
+    })
+    const inProgress = page.getByLabel('Response in progress')
+    assert.ok((await inProgress.boundingBox()).y < (await notes.first().boundingBox()).y)
+    assert.deepEqual(await notes.allTextContents(), ['Steer this one', 'Another steer'])
     assert.deepEqual(await page.evaluate(() => window.steers), [
       ['live', 'Steer this one'],
       ['live', 'Another steer'],
@@ -115,6 +130,17 @@ test('Steering a waiting message keeps the composer open for more messages durin
         .slice(-6),
       ['First request', 'Steer this one', 'Another steer', 'First in line', 'Keep writing', 'And one more'],
     )
+    await page.reload()
+    await notes.nth(1).waitFor()
+    const history = await page.locator('.cp-feed .cp-message-body').allTextContents()
+    const first = history.indexOf('First request')
+    assert.deepEqual(history.slice(first, first + 5), [
+      'First request',
+      'First answer',
+      'Steer this one',
+      'Another steer',
+      'First in line',
+    ])
   })
 })
 
@@ -216,6 +242,11 @@ test('Paused queue order survives reload as text only and never overwrites a new
     await finish()
     await page.locator('.cp-chat').getByText('First answer', { exact: true }).waitFor()
     assert.equal((await turns()).length, 1)
+    for (const action of ['Resume messages', 'Send queued message now']) {
+      const button = queue.getByTitle(action, { exact: true }).first()
+      await button.hover()
+      assert.equal(await button.evaluate((el) => getComputedStyle(el).backgroundColor), 'rgba(0, 0, 0, 0)')
+    }
     assert.equal(await queue.evaluate((el) => el.scrollWidth <= el.clientWidth), true)
     const { c } = await saved()
     assert.deepEqual(
@@ -248,34 +279,68 @@ test('Paused queue order survives reload as text only and never overwrites a new
   })
 })
 
-test('A profile switch during asynchronous setup pauses delivery until the original account returns', async () => {
-  await withStudio(async (studio) => {
-    const { page, click, turns, reply } = studio
-    await page.evaluate(async () => {
-      const accounts = await window.studio.providers()
-      window.profile = (activeProfile) =>
-        window.dispatchEvent(
-          new CustomEvent('provider-info', {
-            detail: { ...accounts, Codex: { ...accounts.Codex, activeProfile } },
-          }),
-        )
-      window.profile('first')
-    })
-    const { send, finish } = await begin(studio)
-    await send('For the first account only')
-    await page.evaluate(() => {
+async function profileFixture(page) {
+  await page.evaluate(async () => {
+    const accounts = await window.studio.providers()
+    window.profile = (activeProfile, provider = 'Codex') => {
+      accounts[provider] = { ...accounts[provider], activeProfile }
+      window.dispatchEvent(new CustomEvent('provider-info', { detail: { ...accounts } }))
+    }
+    window.profile('first')
+    window.pauseSetup = () => {
       window.studio.hasElevenKey = () =>
         new Promise((ok) => {
           window.checked = ok
         })
-    })
+    }
+  })
+}
+
+async function switchDuringSetup(page, provider = 'Codex') {
+  await page.waitForFunction(() => !!window.checked)
+  await page.evaluate((provider) => {
+    window.profile('second', provider)
+    window.checked(false)
+    delete window.checked
+    window.studio.hasElevenKey = async () => false
+  }, provider)
+}
+
+test('Switching the lead or worker profile during preparation keeps unsent messages private', async () => {
+  await withStudio(async ({ page, turns, reply }) => {
+    const box = page.getByLabel('Message', { exact: true })
+    await profileFixture(page)
+    await reply({ answer: 'Delivered' })
+    for (const [provider, request] of [
+      ['Codex', 'Private lead request'],
+      ['Claude', '/agent Claude Private worker request'],
+    ]) {
+      await page.evaluate(() => window.pauseSetup())
+      await box.fill(request)
+      await box.press('Enter')
+      await switchDuringSetup(page, provider)
+      await page.getByTitle('Stop', { exact: true }).waitFor({ state: 'hidden' })
+      assert.equal((await turns()).length, 0)
+      assert.equal(await box.inputValue(), request)
+    }
+    await box.fill('New request')
+    await box.press('Enter')
+    await page.getByText('Delivered', { exact: true }).waitFor()
+    const requests = await turns()
+    assert.equal(requests.length, 1)
+    assert.doesNotMatch(JSON.stringify(requests), /Private lead|Private worker/)
+  })
+})
+
+test('A profile switch during asynchronous setup pauses delivery until the original account returns', async () => {
+  await withStudio(async (studio) => {
+    const { page, click, turns, reply } = studio
+    await profileFixture(page)
+    const { send, finish } = await begin(studio)
+    await send('For the first account only')
+    await page.evaluate(() => window.pauseSetup())
     await finish()
-    await page.waitForFunction(() => !!window.checked)
-    await page.evaluate(() => {
-      window.profile('second')
-      window.checked(false)
-      window.studio.hasElevenKey = async () => false
-    })
+    await switchDuringSetup(page)
     await click('Resume messages')
     await page
       .getByLabel('Message queue')
@@ -287,6 +352,40 @@ test('A profile switch during asynchronous setup pauses delivery until the origi
     await click('Resume messages')
     await page.getByText('Retried on the right account', { exact: true }).waitFor()
     assert.equal((await turns()).length, 2)
+  })
+})
+
+test('A queued message with a pin can resume on the original design after a new design opens', async () => {
+  await withStudio(async (studio) => {
+    const { page, click, turns, reply, saved } = studio
+    const { state, d } = await saved()
+    d.frames[0].pins.push({ id: 'keep', target: '', body: 'Keep this title', x: 10, y: 30 })
+    await page.evaluate((state) => window.studio.save(JSON.stringify(state)), state)
+    await page.reload()
+    const { send, finish } = await begin(studio, {
+      answer: 'New design ready',
+      create: {
+        kind: 'poster',
+        name: 'New poster',
+        frames: [{ name: 'Cover', html: '<html><body><h1>Cover</h1></body></html>' }],
+      },
+    })
+    await click('Attach')
+    await click('From workspace')
+    await click('Choose comments')
+    await click('Attach all comments')
+    await send('Review this pin')
+    await finish()
+    await page.getByTitle('Resume messages').waitFor()
+    assert.equal((await turns()).length, 1)
+    assert.equal((await saved()).d.name, 'New poster')
+    await click(d.name, page.locator('.tab'))
+    await reply({ answer: 'Reviewed the pin' })
+    await click('Resume messages')
+    await page.getByText('Reviewed the pin', { exact: true }).waitFor()
+    const { payload } = (await turns())[1]
+    assert.equal(payload.active, d.id)
+    assert.equal(payload.comments[0].body, 'Keep this title')
   })
 })
 
@@ -382,49 +481,43 @@ test('An ambiguous live-input failure requires a deliberate retry, even after re
   })
 })
 
-test('Limits retain unavailable providers, reorder by drag or keyboard, and show stale values after a failed refresh', async () => {
-  await withStudio(async ({ page, click }) => {
-    await page.evaluate(() => {
-      localStorage.setItem('sorolla.limit-order', JSON.stringify(['Gemini', 'Unknown', 'Gemini', 'Claude']))
-      document.documentElement.style.setProperty('--side-preferred', '220px')
-    })
+test('A failed comment batch can be reviewed and retried once in the same order', async () => {
+  await withStudio(async ({ page, click, saved, reply, turns }) => {
+    const { d, state } = await saved()
+    const label = 'Keep the title visible when the window is narrow. '.repeat(5).trim()
+    d.frames[0].pins.push(
+      { id: 'title', body: label, x: 10, y: 15, target: '' },
+      { id: 'button', body: 'Adjust the action.', x: 18, y: 24, target: '' },
+    )
+    await page.evaluate((s) => window.studio.save(JSON.stringify(s)), state)
     await page.reload()
-    await page.evaluate(() => {
-      document.documentElement.style.setProperty('--side-preferred', '220px')
-      window.studio.providers = async () =>
-        Object.fromEntries(
-          ['Codex', 'Claude', 'Gemini'].map((name, i) => [
-            name,
-            {
-              available: true,
-              models: [],
-              quota: [{ label: 'Weekly', remaining: [0.02, 75, 99.95][i] }],
-            },
-          ]),
-        )
-    })
-    await click('AI limits')
-    await click('Refresh limits')
-    const pins = page.locator('.usage-pinned')
-    await page.getByText('<0.1% left').waitFor()
-    assert.deepEqual(await pins.allTextContents(), ['>99.9%', '75%'])
-    const rows = page.locator('.usage-name')
-    await rows.last().dragTo(rows.first())
-    assert.deepEqual(await pins.allTextContents(), ['<0.1%', '>99.9%'])
-    assert.equal(await page.locator('.usage-trigger').evaluate((el) => el.offsetHeight), 30)
-    await page.getByTitle('Move Codex down').press('Enter')
-    assert.deepEqual(await pins.allTextContents(), ['>99.9%', '<0.1%'])
-    await page.evaluate(() => {
-      window.studio.providers = async () => {
-        throw Error('Offline')
-      }
-    })
-    await click('Refresh limits')
-    await page.getByText(/Refresh failed/).waitFor()
-    assert.deepEqual(await pins.allTextContents(), ['>99.9%', '<0.1%'])
-    await click('Reset limit order')
-    assert.deepEqual(await pins.allTextContents(), ['<0.1%', '75%'])
-    await page.keyboard.press('Escape')
-    assert.equal(await page.locator('.usage-trigger').evaluate((el) => el === document.activeElement), true)
+    await page.locator('.cp-chat').evaluate((el) => (el.style.width = '300px'))
+    await click('Show comments')
+    const panel = page.getByRole('dialog', { name: 'Comments', exact: true })
+    await click('Select all', panel)
+    await reply({ answer: 'Stale', edits: [{ frame: 'missing-frame', id: 'missing', text: 'Hi' }] })
+    await click('Send selected', panel)
+    const queue = page.getByLabel('Comment queue', { exact: true })
+    await queue.getByTitle('Resume comments').waitFor()
+    const preview = queue.locator('.cq-text').first()
+    const compact = await preview.boundingBox()
+    await preview.click()
+    assert.ok((await preview.boundingBox()).height > compact.height)
+    await preview.click()
+    await click('Hide queued comments', queue)
+    assert.equal(await preview.isVisible(), false)
+    await click('Show queued comments', queue)
+    await queue.getByTitle('Move comment down').first().press('Enter')
+    assert.deepEqual(await queue.locator('.cq-text').allTextContents(), ['Adjust the action.', label])
+    await reply({ answer: 'Both comments reviewed.' })
+    await click('Resume comments', queue)
+    await page.getByText('Both comments reviewed.', { exact: true }).waitFor()
+    assert.equal(await queue.count(), 0)
+    const requests = await turns()
+    assert.equal(requests.length, 2)
+    assert.deepEqual(
+      requests[1].payload.comments.map((pin) => pin.body),
+      ['Adjust the action.', label],
+    )
   })
 })

@@ -83,8 +83,13 @@ export async function seek(time: number) {
   await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()))
 }
 
-export function linkScreens(count: number) {
-  const doc = document.querySelector('iframe')!.contentDocument!
+// Rewriting prototype links only needs an inert DOM. Do not navigate an
+// iframe, decode embedded media or wait for layout and paint for every page.
+export function linkScreens(count: number, html: string) {
+  const doc = new DOMParser().parseFromString(html, 'text/html')
+  const style = doc.createElement('style')
+  style.textContent = 'html{scrollbar-width:none;print-color-adjust:exact;-webkit-print-color-adjust:exact}'
+  doc.head.append(style)
   for (const el of doc.querySelectorAll<HTMLElement>('[data-go]')) {
     const n = Number(el.getAttribute('data-go'))
     if (!Number.isInteger(n) || n < 1 || n > count) continue
@@ -122,12 +127,16 @@ export function extractLines() {
     color: string
   }[] = []
   const range = doc.createRange()
+  const hidden: HTMLElement[] = []
+  const width = doc.documentElement.clientWidth
+  const height = doc.documentElement.clientHeight
+  const simple = new Set<HTMLElement>()
   let budget = 25000
   for (const el of doc.querySelectorAll<HTMLElement>('body,body *')) {
     if (
       el.namespaceURI !== 'http://www.w3.org/1999/xhtml' ||
-      !el.textContent?.trim() ||
-      [...el.children].some((child) => child.tagName !== 'BR')
+      [...el.children].some((child) => child.tagName !== 'BR') ||
+      !el.textContent?.trim()
     )
       continue
     const cs = getComputedStyle(el)
@@ -145,7 +154,8 @@ export function extractLines() {
       continue
     let complex = false
     for (let parent: HTMLElement | null = el; parent; parent = parent.parentElement) {
-      const s = getComputedStyle(parent)
+      if (simple.has(parent)) break
+      const s = parent === el ? cs : getComputedStyle(parent)
       if (
         s.opacity !== '1' ||
         s.transform !== 'none' ||
@@ -159,6 +169,8 @@ export function extractLines() {
       }
     }
     if (complex) continue
+    for (let parent: HTMLElement | null = el; parent && !simple.has(parent); parent = parent.parentElement)
+      simple.add(parent)
     const font = cs.fontFamily.split(',')[0].replace(/["']/g, '').trim()
     const props = {
       fontFace:
@@ -192,8 +204,8 @@ export function extractLines() {
           r.height <= 0 ||
           r.left < 0 ||
           r.top < 0 ||
-          r.bottom > doc.documentElement.clientHeight + 0.1 ||
-          r.right > doc.documentElement.clientWidth + 0.1
+          r.bottom > height + 0.1 ||
+          r.right > width + 0.1
         ) {
           complex = true
           break
@@ -209,10 +221,11 @@ export function extractLines() {
       if (complex) break
     }
     if (complex) lines.length = start
-    else if (lines.length > start)
-      el.style.setProperty('-webkit-text-fill-color', 'transparent', 'important')
+    else if (lines.length > start) hidden.push(el)
     if (budget <= 0) break
   }
+  // Finish geometry reads before invalidating style for the raster pass.
+  for (const el of hidden) el.style.setProperty('-webkit-text-fill-color', 'transparent', 'important')
   return lines
 }
 

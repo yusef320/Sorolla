@@ -1,3 +1,4 @@
+import { pasteCaption } from './attachments'
 import { InlineError } from './InlineError'
 import { sketchCount } from './sketches'
 import { ChatComposer, ChatFrame, ChatFeed } from './ChatFrame'
@@ -15,8 +16,12 @@ import {
   ArrowUp,
   Check,
   Copy,
+  ChevronDown,
   ChevronRight,
   ChevronLeft,
+  CornerUpRight,
+  Undo2,
+  Redo2,
   LoaderCircle,
   MessageSquare,
   PanelRightOpen,
@@ -33,7 +38,7 @@ import {
 } from 'lucide-react'
 import { canPatch } from './chat-edits'
 import { partialAnswer } from './answer-json'
-import { outputStage } from './output-stage'
+import { stageReader } from './output-stage'
 import { clipForProposal } from './video-proposal'
 import { pauseComments, queueLabel } from './comment-queue'
 import { createPortal } from 'react-dom'
@@ -165,7 +170,7 @@ function CompareChange({ proposal }: { proposal: Proposal }) {
     </div>
   )
 }
-function ProposalRow({ proposal }: { proposal: Proposal }) {
+function ProposalRow({ proposal, position }: { proposal: Proposal; position?: number }) {
   const [open, toggle] = useState(false)
   return (
     <details
@@ -183,9 +188,10 @@ function ProposalRow({ proposal }: { proposal: Proposal }) {
           })
       }}
     >
-      <summary>
-        <ChevronRight />
+      <summary title={proposal.name}>
+        {position && <small>{String(position).padStart(2, '0')}</small>}
         <span>{proposal.name}</span>
+        <ChevronRight aria-hidden="true" />
       </summary>
       {open && <CompareChange proposal={proposal} />}
     </details>
@@ -276,35 +282,64 @@ function Creation({ design, openArtifact }: { design: Design; openArtifact: Open
     </div>
   )
 }
-function Changes({ msg, index, frames }: { msg: Message; index: number; frames: Map<string, Board> }) {
+type BoardIndex = {
+  frames: Map<string, Board>
+  owners: Map<string, Design>
+  positions: Map<string, number>
+}
+function Changes({ msg, index, boards }: { msg: Message; index: number; boards: BoardIndex }) {
+  const [expanded, setExpanded] = useState(false)
   const list = msg.proposals
-  if (!list?.length) return null
-  if (msg.skipped) return null
+  if (!list?.length || msg.skipped) return null
+  const { frames, owners, positions } = boards
   const applied = canPatch(frames, list, true)
   const stale = !applied && !canPatch(frames, list, false)
+  const owner = owners.get(list[0].frame)
+  const sameDesign = owner && list.every((p) => owners.get(p.frame) === owner)
+  const count = list.length
+  let summary = applied ? 'Applied' : 'Changes undone'
+  if (applied && count > 1)
+    summary = sameDesign
+      ? count + ' ' + unitName(owner.kind).toLowerCase() + 's updated'
+      : count + ' changes applied'
+  const collapsible = count > 4
+  const visible = collapsible && !expanded ? list.slice(0, 3) : list
   return (
-    <div className="cp-changes">
-      {list.map((p) => (
-        <ProposalRow key={p.frame} proposal={p} />
+    <div className="cp-changes cp-review">
+      {!stale && (
+        <div className="cp-done">
+          {applied ? <Check aria-hidden="true" /> : <Undo2 aria-hidden="true" />}
+          <strong>{summary}</strong>
+          <Btn title={applied ? 'Undo changes' : 'Redo changes'} onClick={() => apply(index, !!applied)}>
+            {applied ? <Undo2 /> : <Redo2 />}
+            {applied ? 'Undo' : 'Redo'}
+          </Btn>
+        </div>
+      )}
+      {visible.map((p) => (
+        <ProposalRow
+          key={p.frame}
+          proposal={p}
+          position={count > 1 && sameDesign ? positions.get(p.frame) : undefined}
+        />
       ))}
-      {stale ? (
+      {collapsible && (
+        <Btn
+          className="cp-more-changes"
+          title={expanded ? 'Show fewer changes' : 'Show all changes'}
+          aria-expanded={expanded}
+          onClick={() => setExpanded(!expanded)}
+        >
+          {expanded ? 'Show less' : 'Show ' + (count - visible.length) + ' more'}
+          <ChevronDown />
+        </Btn>
+      )}
+      {stale && (
         <p>
           {msg.applied
             ? 'Applied to an earlier version'
             : 'The design changed. Ask again for an updated proposal.'}
         </p>
-      ) : (
-        <div className="cp-done">
-          {applied && (
-            <>
-              <Check /> Applied
-            </>
-          )}
-          <div className="grow" />
-          <Btn title={applied ? 'Undo changes' : 'Redo changes'} onClick={() => apply(index, !!applied)}>
-            {applied ? 'Undo' : 'Redo'}
-          </Btn>
-        </div>
       )}
     </div>
   )
@@ -1141,12 +1176,15 @@ const TranscriptRow = memo(function TranscriptRow({
   coding: boolean
   jumpToMoment: boolean
   images?: Asset[]
-  boards?: { frames: Map<string, Board>; owners: Map<string, Design> }
+  boards?: BoardIndex
   settings: () => void
   openArtifact: OpenArtifact
 }) {
   return (
-    <article className={'cp-' + m.role}>
+    <article
+      className={m.steered ? 'cp-steer' : 'cp-' + m.role}
+      aria-label={m.steered ? 'Steered message' : undefined}
+    >
       {m.provider && (
         <b>
           <Mark name={m.provider} />
@@ -1236,7 +1274,7 @@ const TranscriptRow = memo(function TranscriptRow({
           )}
           {m.role === 'assistant' && !m.skipped && m.setupElevenLabs && !m.media && <ElevenLabsSetupCard />}
           {m.timeline && !m.skipped && <TimelineEdits index={i} />}
-          {boards && <Changes msg={m} index={i} frames={boards.frames} />}
+          {boards && <Changes msg={m} index={i} boards={boards} />}
           {boards &&
             m.applied &&
             !m.skipped &&
@@ -1261,6 +1299,12 @@ const TranscriptRow = memo(function TranscriptRow({
                 ),
             )}
         </>
+      )}
+      {m.steered && (
+        <div className="cp-steer-label" aria-hidden="true">
+          <CornerUpRight />
+          Steered
+        </div>
       )}
       {m.role !== 'error' && <MessageActions message={m} latest={latest} />}
       {movedTo !== undefined && <div className="cp-move-boundary">Moved to {movedTo}</div>}
@@ -1290,6 +1334,8 @@ type ChatProps = {
     connection?: React.ReactNode
     controls: React.ReactNode
     turns: import('../desktop/agent-conversation').CodingTurn[]
+    progress?: import('../desktop/agent-conversation').CodingTurn
+    publishing: boolean
     running: boolean
     disabled: boolean
     label: string
@@ -1330,12 +1376,17 @@ export function ChatPanel({
   const { w, c: chat, d } = current(useDB())
   const showSketches = !coding && !chat.creating && d.kind !== 'video'
   const sketches = useMemo(() => (showSketches ? sketchCount(d) : 0), [showSketches, d])
-  const activeTurn = coding?.running ? coding.turns.at(-1) : undefined
+  const pendingTurn =
+    coding?.running ||
+    (coding?.publishing && coding.turns.at(-1)?.publication && coding.turns.at(-1)?.duration == null)
+      ? coding.turns.at(-1)
+      : undefined
+  const activeTurn = pendingTurn && (coding?.progress ?? pendingTurn)
   const messages = useMemo<Message[]>(() => {
     if (!coding) return chat.messages
     return coding.turns.flatMap((turn) => {
       const list: Message[] = [{ role: 'user', text: turn.prompt }]
-      if (turn !== activeTurn) {
+      if (turn !== pendingTurn) {
         list.push({
           role: 'assistant',
           provider: chat.provider,
@@ -1348,7 +1399,7 @@ export function ChatPanel({
       }
       return list
     })
-  }, [coding?.turns, chat.messages, chat.provider, chat.model, activeTurn])
+  }, [coding?.turns, chat.messages, chat.provider, chat.model, pendingTurn])
   const c = coding ? { ...chat, messages, options: undefined } : chat
   const { info, error: statusError } = useProviderInfo()
   const [, render] = useReducer((v) => v + 1, 0)
@@ -1358,11 +1409,21 @@ export function ChatPanel({
   }, [])
   const scroll = useRef<HTMLDivElement>(null)
   const input = useRef<HTMLTextAreaElement>(null)
+  // Deleting the last character leaves a native undo/redo history. Sending a
+  // message or opening a different chat starts a fresh composer instead.
+  const clearedByTyping = useRef(false)
+  useLayoutEffect(() => {
+    clearedByTyping.current = false
+  }, [c.id])
+  useLayoutEffect(() => {
+    if (c.draft) clearedByTyping.current = false
+  }, [c.draft])
   const follow = useRef(true)
   const busy = coding?.running ?? running.has(c.id)
   const prefs = usePreferences()
   const session = sessions.get(c.id)
   const raw = running.get(c.id) ?? ''
+  const outputStage = useMemo(stageReader, [c.id])
   const { partial, frameName } = useMemo(() => {
     if (activeTurn) return { partial: activeTurn.messages.join('\n\n') }
     const stage = outputStage(raw)
@@ -1372,9 +1433,10 @@ export function ChatPanel({
       partial: stage.label === 'Writing response' ? partialAnswer(raw) : '',
       frameName: stage.frameName,
     }
-  }, [raw, activeTurn])
-  const latestActivity = session?.events.at(-1)
-  const thought = session?.events.findLast((e) => e.kind === 'thought')?.label
+  }, [raw, activeTurn, outputStage])
+  const activity = activeTurn?.activity ?? session?.events
+  const latestActivity = activity?.at(-1)
+  const thought = activity?.findLast((e) => e.kind === 'thought')?.label
   const route = info[c.provider]
   const model = c.model || (route?.available ? effectiveModel(c.provider, '', route.models) : '')
   const activeModel = activeTurn
@@ -1385,12 +1447,14 @@ export function ChatPanel({
   const boards = useMemo(() => {
     const owners = new Map<string, Design>()
     const frames = new Map<string, Board>()
+    const positions = new Map<string, number>()
     for (const design of w.data.designs)
-      for (const frame of design.frames) {
+      for (const [i, frame] of design.frames.entries()) {
         owners.set(frame.id, design)
         frames.set(frame.id, frame)
+        positions.set(frame.id, i + 1)
       }
-    return { owners, frames }
+    return { owners, frames, positions }
   }, [w.data.designs])
   const target = useMemo(
     () => describeContext(w, selection, []),
@@ -1420,14 +1484,23 @@ export function ChatPanel({
       (!!c.draft.trim() || queued.length > 0 || attachments.length > 0)
   const latest = useRef({ pins, setPins, selection })
   latest.current = { pins, setPins, selection }
-  useEffect(() => {
+  useLayoutEffect(() => {
     follow.current = true
     input.current?.focus()
+    // The queue and multiline composer resize the feed without producing
+    // another message. Keep the end visible unless the reader scrolled up.
+    const list = scroll.current
+    if (!list) return
+    const observer = new ResizeObserver(() => {
+      if (follow.current) list.scrollTop = list.scrollHeight
+    })
+    observer.observe(list)
+    return () => observer.disconnect()
   }, [c.id])
   useEffect(() => {
     const list = scroll.current
     if (list && follow.current) list.scrollTop = list.scrollHeight
-  }, [c.id, c.messages, busy, partial, session?.events.length, latestActivity, thought])
+  }, [c.id, c.messages, busy, session?.pendingSteer, partial, activity?.length, latestActivity, thought])
   async function submit(delivery: 'auto' | 'now' | 'queue' = 'auto') {
     if (!canSend || current().c.id !== c.id) return
     follow.current = true
@@ -1467,12 +1540,16 @@ export function ChatPanel({
   )
   const source = coding && codingSource(w, c)
   const isCoding = !!coding
-  const transcript = useMemo(() => {
+  const { transcript, steering } = useMemo(() => {
     const lastReply = messages.findLastIndex((message) => message.role === 'assistant')
-    return messages.map((message, index) => {
+    const transcript: React.ReactNode[] = []
+    const steering: React.ReactNode[] = []
+    // Keep saved indices and prompt order intact. A live instruction belongs
+    // below the response it steers, even after the response is committed.
+    messages.forEach((message, index) => {
       const previous = index < (c.historyThrough ?? 0)
       const moment = message.videoMoment
-      return (
+      const row = (
         <TranscriptRow
           key={index}
           message={message}
@@ -1501,7 +1578,15 @@ export function ChatPanel({
           {...actions}
         />
       )
+      if (message.steered && !previous) {
+        steering.push(row)
+        return
+      }
+      if (message.role === 'user' && steering.length) transcript.push(...steering.splice(0))
+      transcript.push(row)
+      if (steering.length) transcript.push(...steering.splice(0))
     })
+    return { transcript, steering }
   }, [
     messages,
     c.historyThrough,
@@ -1674,7 +1759,7 @@ export function ChatPanel({
             </div>
           )}
         {transcript}
-        {busy && (
+        {(busy || activeTurn) && (
           <article className="cp-assistant" aria-label="Response in progress">
             <b>
               <Mark name={turn.provider} />
@@ -1685,7 +1770,7 @@ export function ChatPanel({
             </b>
             <Timeline
               key={c.id}
-              events={activeTurn?.activity ?? session?.events}
+              events={activity}
               start={activeTurn?.started ?? session?.started}
               streaming={!!partial}
               frameName={frameName}
@@ -1695,6 +1780,15 @@ export function ChatPanel({
                 <Markdown text={partial} />
               </div>
             )}
+          </article>
+        )}
+        {steering}
+        {session?.pendingSteer && (
+          <article className="cp-steer" aria-label="Sending follow-up">
+            <div className="cp-message-body">{session.pendingSteer}</div>
+            <div className="cp-steer-label" role="status">
+              <LoaderCircle aria-hidden="true" className="spin" /> Sending…
+            </div>
           </article>
         )}
         {coding?.error && (
@@ -1855,7 +1949,11 @@ export function ChatPanel({
           onPaste={(e) => {
             if (!coding && e.clipboardData.files.length) {
               e.preventDefault()
-              void files.read([...e.clipboardData.files])
+              void files.read([...e.clipboardData.files], () =>
+                pasteCaption(e.currentTarget, e.clipboardData.getData('text/plain'), (value) =>
+                  writeChatDraft(c.id, value),
+                ),
+              )
             }
           }}
           rows={1}
@@ -1867,13 +1965,15 @@ export function ChatPanel({
           aria-keyshortcuts={prefs.commandEnter ? 'Meta+Enter' : 'Enter'}
           placeholder={
             coding
-              ? coding.readOnly
-                ? 'This coding session has ended'
-                : busy
-                  ? 'Queue a follow-up…'
-                  : coding.turns.length
-                    ? 'Ask for changes…'
-                    : 'Describe the implementation…'
+              ? coding.publishing
+                ? 'Publication in progress…'
+                : coding.readOnly
+                  ? 'This coding session has ended'
+                  : busy
+                    ? 'Queue a follow-up…'
+                    : coding.turns.length
+                      ? 'Ask for changes…'
+                      : 'Describe the implementation…'
               : busy
                 ? 'Add a follow-up…'
                 : attachments.some((f) => f.kind === 'text' && f.clipReference)
@@ -1897,8 +1997,15 @@ export function ChatPanel({
                               : 'Describe a change…'
           }
           value={c.draft}
-          onChange={(e) => writeChatDraft(c.id, e.target.value)}
+          onChange={(e) => {
+            clearedByTyping.current = !e.target.value
+            writeChatDraft(c.id, e.target.value)
+          }}
           onKeyDown={(e) => {
+            if (clearedByTyping.current && (e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z') {
+              e.stopPropagation()
+              return
+            }
             if (e.key !== 'Enter' || e.nativeEvent.isComposing) return
             const modifier = e.metaKey || e.ctrlKey
             const now = busy && !coding && modifier && (prefs.commandEnter ? e.shiftKey : !e.shiftKey)

@@ -224,6 +224,12 @@ test('A coding chat inherits the last model and keeps a visual subset across rep
     await page.setViewportSize({ width: 1500, height: 948 })
     await click('Review ios')
     await page.locator('.impl-review').getByText('forma/ios', { exact: true }).waitFor()
+    await click('Changes', page.getByRole('group', { name: 'Review views' }))
+    await click('Back to design chat')
+    await click('Coding · Forma across devices')
+    await page.getByRole('group', { name: 'Review repositories' }).waitFor()
+    assert.equal(await button('Review ios').getAttribute('aria-pressed'), 'true')
+    assert.equal(await button('Changes').getAttribute('aria-pressed'), 'true')
     await click('Review web')
     await page.locator('.impl-review').getByText('forma/web', { exact: true }).waitFor()
     const thread = (await saved()).c
@@ -275,7 +281,7 @@ async function codingTool({ page, saved }, linked = true) {
       implement: async () => window.direct.push('terminal'),
       implementationAction: async (_, __, action) => window.direct.push(action),
       implementationReference: async (_, __, i) => window.jobs[0].frames[i],
-      implementationReview: async () => window.review,
+      implementationReview: async () => structuredClone(window.review),
       startImplementation: async (job) => {
         window.jobs.push(job)
         window.review = {
@@ -292,12 +298,188 @@ async function codingTool({ page, saved }, linked = true) {
           diff: '',
           turns: [{ prompt: job.prompt, started: Date.now(), activity: [], messages: [] }],
         }
-        return window.review
+        // Electron IPC returns snapshots, so renderer state never aliases the live run.
+        return structuredClone(window.review)
       },
     })
   })
   return page.getByLabel('Message', { exact: true })
 }
+
+test('Live coding updates preserve the draft and large reviews mount only nearby lines', async () => {
+  await withStudio(async (ctx) => {
+    const { page, reply } = ctx
+    await addDesign(page, 'website', 'Concert website')
+    const input = await codingTool(ctx)
+    await reply({ startCodingSession: {}, answer: 'Preparing changes.' })
+    await input.fill('Open a PR with these changes')
+    await input.press('Enter')
+    const follow = page.getByLabel('Follow up with agent')
+    await follow.waitFor()
+    await page.evaluate(() => {
+      window.studio.implementationReview = async (_, cursor) => {
+        if (!cursor || window.review.phase !== 'running') return structuredClone(window.review)
+        if (cursor.revision === 1) {
+          window.unchanged = true
+          return { revision: 1 }
+        }
+        return { revision: 1, turn: { ...window.review.turns[0], messages: ['Editing navigation'] } }
+      }
+    })
+    await follow.fill('Keep this draft')
+    await page.getByText('Editing navigation', { exact: true }).waitFor()
+    await page.waitForFunction(() => window.unchanged)
+    assert.equal(await follow.inputValue(), 'Keep this draft')
+    await page.evaluate(() => {
+      const lines = (prefix) => Array.from({ length: 3000 }, (_, i) => prefix + ' link ' + i)
+      Object.assign(window.review, {
+        phase: 'ready',
+        files: ['nav.ts'],
+        diff: [
+          'diff --git a/nav.ts b/nav.ts',
+          '@@ -1,3000 +1,3000 @@',
+          ...lines('-old'),
+          ...lines('+new'),
+        ].join('\n'),
+      })
+    })
+    await page.locator('.wd-tools [aria-label="3000 additions, 3000 deletions"]').waitFor()
+    await page.locator('.wd-remove mark').first().waitFor()
+    assert.ok((await page.locator('.wd-line').count()) < 500)
+    await page.locator('.impl-patch').evaluate((el) => {
+      el.scrollTop = el.scrollHeight
+    })
+    await page.getByText('new link 2999', { exact: true }).waitFor()
+    await page.getByTitle('Split diff').click()
+    await page.locator('.impl-patch').evaluate((el) => {
+      el.scrollTop = 0
+    })
+    await page.getByText('old link 0', { exact: true }).waitFor()
+    assert.equal(await page.locator('.wd-remove mark').first().textContent(), 'old')
+    assert.equal(await page.locator('.wd-add mark').first().textContent(), 'new')
+    assert.ok((await page.locator('.wd-line').count()) < 600)
+    assert.equal(await follow.inputValue(), 'Keep this draft')
+  })
+})
+
+test('A sibling repository streams PR updates and persists a failed publication in the shared thread', async () => {
+  await withStudio(async (ctx) => {
+    const { page, reply, saved } = ctx
+    const input = await codingTool(ctx)
+    await page.evaluate(() => {
+      const start = window.studio.startImplementation
+      window.studio.startImplementation = async (job) => {
+        const view = await start(job)
+        view.phase = 'ready'
+        view.turns.push({
+          publication: true,
+          prompt: 'Open a PR for mobile.',
+          started: Date.now(),
+          messages: [],
+          activity: [],
+        })
+        view.repositories = [
+          { key: job.key, name: 'web', phase: 'ready', branch: view.branch, files: 1 },
+          { key: 'mobile', name: 'mobile', phase: 'publishing', branch: 'sorolla/mobile', files: 2 },
+        ]
+        window.review = view
+        return structuredClone(view)
+      }
+      window.studio.implementationReview = async (_, cursor) => {
+        if (!cursor || window.review.repositories[1].phase !== 'publishing')
+          return structuredClone(window.review)
+        window.cursor = cursor
+        return {
+          revision: 2,
+          turn: { ...window.review.turns.at(-1), messages: ['Preparing the mobile PR'] },
+        }
+      }
+    })
+    await reply({ startCodingSession: {}, answer: 'Preparing changes.' })
+    await input.fill('Open a PR with these changes')
+    await input.press('Enter')
+    await page.getByText('Preparing the mobile PR', { exact: true }).waitFor()
+    assert.equal(await page.evaluate(() => window.cursor.repository), 'mobile')
+    assert.equal((await saved()).c.coding.phase, 'publishing')
+    assert.ok(await page.getByTitle('Review mobile', { exact: true }).isDisabled())
+    await page.evaluate(() => {
+      window.review.repositories[1].phase = 'ready'
+      Object.assign(window.review.turns.at(-1), { duration: 75, error: 'Could not publish mobile.' })
+    })
+    await page.getByRole('alert').filter({ hasText: 'Could not publish mobile.' }).waitFor()
+    assert.ok(await page.getByTitle('Review mobile', { exact: true }).isEnabled())
+    const { c } = await saved()
+    assert.equal(c.coding.phase, 'ready')
+    assert.equal(c.coding.turns.at(-1).error, 'Could not publish mobile.')
+    assert.equal(c.coding.turns.at(-1).duration, 75)
+  })
+})
+
+test('Stop publication cancels a pending check and a later PR attempt', async () => {
+  await withStudio(async (ctx) => {
+    const { page, reply, click } = ctx
+    const input = await codingTool(ctx)
+    await reply({ startCodingSession: {}, answer: 'Preparing changes.' })
+    await input.fill('Open a PR with these changes')
+    await input.press('Enter')
+    await page.getByLabel('Follow up with agent').waitFor()
+    await page.evaluate(() => {
+      const view = window.review
+      Object.assign(view, { phase: 'ready', files: ['site/styles.css'] })
+      let release
+      window.studio.implementationAction = async (key, id, action) => {
+        if (key !== view.key || id !== view.id) throw Error('Wrong coding session')
+        window.direct.push(action)
+        if (action === 'prepare') {
+          // A successful check may already be on its way back when Stop is clicked.
+          if (window.direct.length === 1) await new Promise((resolve) => (release = resolve))
+          return { ...structuredClone(view), cli: 'ready', reviewId: 'approved' }
+        }
+        if (action === 'stop') release()
+        else if (action === 'open-pr') {
+          view.phase = 'publishing'
+          const turn = {
+            publication: true,
+            prompt: 'Prepare the pull request.',
+            started: Date.now(),
+            messages: [],
+            activity: [],
+          }
+          view.turns.push(turn)
+          await new Promise((resolve) => (release = resolve))
+          Object.assign(turn, { duration: 50, error: 'Publication cancelled.' })
+          view.phase = 'ready'
+        } else throw Error('Unexpected publication action')
+        return structuredClone(view)
+      }
+    })
+    const follow = page.getByLabel('Follow up with agent')
+    await page.getByTitle('Open pull request').waitFor()
+    await follow.fill('Keep this follow-up unsent')
+    await click('Open pull request')
+    await page.getByTitle('Stop publication').waitFor()
+    await click('Back to design chat')
+    await click('Open coding chat')
+    await page.getByTitle('Stop publication').waitFor()
+    assert.equal(await follow.inputValue(), 'Keep this follow-up unsent')
+    assert.equal(await page.locator('button[title="Send follow-up"]:enabled').count(), 0)
+    assert.equal(await page.locator('button[title="Open pull request"]:enabled').count(), 0)
+    await click('Stop publication')
+    await page.getByTitle('Stop publication').waitFor({ state: 'hidden' })
+    assert.deepEqual(await page.evaluate(() => window.direct), ['prepare', 'stop'])
+    await click('Open pull request')
+    await page.getByText('Prepare the pull request.', { exact: true }).waitFor()
+    await click('Stop publication')
+    await page.getByTitle('Open pull request').waitFor()
+    assert.deepEqual(await page.evaluate(() => window.direct), [
+      'prepare',
+      'stop',
+      'prepare',
+      'open-pr',
+      'stop',
+    ])
+  })
+})
 
 test('A PR tool request opens a separate coding chat and runs the linked worktree once', async () => {
   await withStudio(async (ctx) => {
@@ -467,6 +649,40 @@ test('Failed worktree setup preserves a manual retry and does not run again on r
   })
 })
 
+test('Leaving and reopening a coding chat cancels an in-flight reference batch', async () => {
+  await withStudio(async (ctx) => {
+    const { page, reply, click } = ctx
+    const input = await codingTool(ctx)
+    await reply({ startCodingSession: {}, answer: 'Preparing implementation.' })
+    await input.fill('Implement this design in the repository')
+    await page.evaluate(() => {
+      // Force the first preparation slice to yield without waiting on wall time.
+      const original = performance.now.bind(performance)
+      let step = 0
+      performance.now = () => original() + 10 * step++
+      const resume = scheduler.yield.bind(scheduler)
+      scheduler.yield = () =>
+        new Promise((resolve) => {
+          performance.now = original
+          scheduler.yield = resume
+          window.resumeReferences = resolve
+        })
+    })
+    await input.press('Enter')
+    await page.waitForFunction(() => !!window.resumeReferences)
+    await page.locator('.tab:not(.coding-tab) button').first().click()
+    await page.locator('.board iframe').first().waitFor()
+    await click('Open coding chat')
+    await page.getByTitle('Run agent', { exact: true }).waitFor()
+    await page.evaluate(() => window.resumeReferences())
+    assert.match(await page.getByLabel('Implementation prompt').inputValue(), /Implement this design/)
+    assert.equal(await page.evaluate(() => window.jobs.length), 0)
+    await click('Run agent')
+    await page.getByLabel('Follow up with agent').waitFor()
+    assert.equal(await page.evaluate(() => window.jobs.length), 1)
+  })
+})
+
 test('A PR tool request never starts in the background after a chat switch', async () => {
   await withStudio(async (ctx) => {
     const { page, reply, saved } = ctx
@@ -489,4 +705,30 @@ test('A PR tool request never starts in the background after a chat switch', asy
     )
     assert.equal(await page.evaluate(() => window.jobs.length), 0)
   })
+})
+
+test('Reopening a coding chat refreshes completed turn details', async () => {
+  await withStudio(
+    async (ctx) => {
+      const { page, reply, saved } = ctx
+      const input = await codingTool(ctx)
+      await reply({ startCodingSession: {}, answer: 'Preparing changes.' })
+      await input.fill('Implement this design')
+      await input.press('Enter')
+      await page.getByLabel('Follow up with agent').waitFor()
+      await page.evaluate(() => {
+        Object.assign(window.review, { phase: 'ready' })
+        window.review.turns[0].messages = ['Initial result']
+      })
+      await page.getByText('Initial result', { exact: true }).waitFor()
+      await page.getByTitle('Back to design chat').click()
+      await page.evaluate(() => {
+        window.review.turns[0].messages = ['Updated result']
+      })
+      await page.getByTitle('Open coding chat').click()
+      await page.getByText('Updated result', { exact: true }).waitFor()
+      assert.deepEqual((await saved()).c.coding.turns[0].messages, ['Updated result'])
+    },
+    { viewport: { width: 940, height: 660 } },
+  )
 })

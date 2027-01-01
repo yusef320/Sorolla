@@ -4,6 +4,7 @@ import {
   constants,
   existsSync,
   fstatSync,
+  lstatSync,
   openSync,
   readFileSync,
   realpathSync,
@@ -43,10 +44,19 @@ function replace(file: string, data: string) {
   }
 }
 
+// A chat-only edit has the same snapshot digest even if another program
+// replaced the project file. Only skip the full receipt check while the
+// original file is still in place and unchanged.
+function fileStamp(file: string) {
+  const stat = lstatSync(file, { bigint: true, throwIfNoEntry: false })
+  if (!stat?.isFile() || stat.nlink !== 1n) return
+  return [stat.dev, stat.ino, stat.size, stat.mtimeNs, stat.ctimeNs].join('-')
+}
+
 // A checkout can contain arbitrary files. Only reopen snapshots this profile
 // wrote for this exact directory and workspace. Never overwrite foreign data.
 export function projectFiles(home: string) {
-  const previous = new Map<string, string>()
+  const previous = new Map<string, { digest: string; stamp: string }>()
   function location(path: string, area = 'personal') {
     if (realpathSync(path) !== path) throw Error('Project folder moved.')
     const name = area === 'personal' ? 'sorolla.json' : 'sorolla-' + hash(area).slice(0, 16) + '.json'
@@ -111,20 +121,33 @@ export function projectFiles(home: string) {
     },
     save(state: State) {
       const failures: string[] = []
+      // Older libraries can contain two links to one destination. Preserve
+      // both locally and leave the shared file alone until one is disabled.
+      const writers = new Map<string, Project | undefined>()
       for (const p of state.projects) {
         if (!p.path) continue
-        const area = p.areaId ?? 'personal'
-        const id = key(p.path, area)
+        const id = key(p.path, p.areaId ?? 'personal')
         if (p.storage !== 'file') {
           previous.delete(id)
           continue
         }
-        const data = snapshot(p)
-        const digest = signature(data)
-        if (previous.get(id) === digest) continue
+        if (writers.has(id)) {
+          if (writers.get(id))
+            failures.push(p.name + ': Two links use the same project file. Turn off one copy in Settings.')
+          writers.set(id, undefined)
+        } else writers.set(id, p)
+      }
+      for (const [id, p] of writers) {
+        if (!p) continue
+        const area = p.areaId ?? 'personal'
         try {
+          const data = snapshot(p)
+          const digest = signature(data)
           const { approval, file, receipt } = location(p.path, area)
           if (!existsSync(approval)) throw Error('Open the project again to enable saving.')
+          const cached = previous.get(id)
+          if (cached?.digest === digest && cached.stamp === fileStamp(file)) continue
+          previous.delete(id)
           const old = read(p.path, area)
           if (old !== data) {
             // Either version can be on disk if the app stops between renames.
@@ -132,7 +155,8 @@ export function projectFiles(home: string) {
             replace(file, data)
             if (old) replace(receipt, digest)
           }
-          previous.set(id, digest)
+          const stamp = fileStamp(file)
+          if (stamp) previous.set(id, { digest, stamp })
         } catch (error) {
           failures.push(p.name + ': ' + (error as Error).message)
         }

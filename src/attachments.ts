@@ -1,9 +1,18 @@
 import { uid, photos } from './html'
-import { current, update } from './store'
+import { chatContext, current, update } from './store'
 import type { Attachment, Asset, FilePreview } from './model'
 
 export const accepted = '.png,.jpeg,.jpg,.webp,.pdf,.md,.txt,.csv,.tsv,.json,.css,.html,.htm,.yaml,.yml'
 const limit = 8 * 1024 * 1024
+export const attachmentBusy = 'Wait for files to finish loading, then try again.'
+
+// Taking over a file paste suppresses the browser's normal text insertion.
+// Replace the selection and move the caret before starting the async file read.
+export function pasteCaption(field: HTMLTextAreaElement, text: string, write: (value: string) => void) {
+  if (!text || field.readOnly || field.disabled) return
+  field.setRangeText(text, field.selectionStart, field.selectionEnd, 'end')
+  write(field.value)
+}
 
 // Decode the raster locally and re-encode only pixels. Do not send EXIF.
 export async function imageInfo(
@@ -94,15 +103,34 @@ export async function referenceImage(asset: Asset) {
     asset.id,
   )
 }
-export function attach(thread: string, additions: Attachment[], replace?: string) {
-  if (current().c.id !== thread) return
-  const files = (current().c.attachments ?? []).filter((f) => !replace || f.id !== replace)
-  for (const item of additions) if (!files.some((f) => f.id === item.id)) files.push(item)
-  if (files.length > 4) throw Error('Attach up to four files or frames at once.')
-  if (files.reduce((n, f) => n + (f.kind === 'text' ? f.text.length : 0), 0) > 80000)
-    throw Error('Keep attachments under 80,000 characters in total.')
+export function attach(
+  target: string | { folder: string; chat: string; design: string },
+  additions: Attachment[],
+  replace?: string,
+) {
   update((s) => {
-    current(s).c.attachments = files
+    let chat =
+      typeof target === 'string'
+        ? current(s).c
+        : chatContext(target.folder, target.chat, target.design, s)?.c
+    // Moving a chat or its design keeps the chat ID. Only follow a unique
+    // match in this library, never the active chat after a move or deletion.
+    if (!chat && typeof target !== 'string') {
+      for (const project of s.projects)
+        for (const folder of project.workspaces)
+          for (const candidate of folder.chats) {
+            if (candidate.id !== target.chat) continue
+            if (chat) return
+            chat = candidate
+          }
+    }
+    if (!chat || (typeof target === 'string' && chat.id !== target)) return
+    const files = (chat.attachments ?? []).filter((f) => !replace || f.id !== replace)
+    for (const item of additions) if (!files.some((f) => f.id === item.id)) files.push(item)
+    if (files.length > 4) throw Error('Attach up to four files or frames at once.')
+    if (files.reduce((n, f) => n + (f.kind === 'text' ? f.text.length : 0), 0) > 80000)
+      throw Error('Keep attachments under 80,000 characters in total.')
+    chat.attachments = files
   })
 }
 export function references(assets: Asset[]) {

@@ -87,6 +87,20 @@ test('Large library saves reuse unchanged frames and preserve every field and me
   assert.equal(saved, JSON.stringify(library, mediaReplacer))
 })
 
+test('Saving a shallow-frozen frame preserves later edits and unreadable media IDs keep their bytes', () => {
+  const pin = { body: 'Before' }
+  const frame = Object.freeze({ html: 'a'.repeat(600), pins: Object.freeze([pin]) })
+  const generated = 'a'.repeat(36)
+  const asset = { id: 'media-' + generated, generated, data: 'data:image/png;base64,AAAA' }
+  const data = { designs: [{ frames: [frame] }], assets: [asset] }
+  const state = { projects: [{ workspaces: [{ data, chats: [] }] }] }
+  serializeState(state)
+  pin.body = 'After'
+  const saved = JSON.parse(serializeState(state)).projects[0].workspaces[0].data
+  assert.equal(saved.designs[0].frames[0].pins[0].body, 'After')
+  assert.equal(saved.assets[0].data, asset.data)
+})
+
 test('Undo skips unrelated edits and moving a design invalidates only its own cached steps', () => {
   let reads = 0
   const designs = Array.from({ length: 500 }, (_, i) => ({

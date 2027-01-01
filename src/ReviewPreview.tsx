@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useState, type ReactNode, type RefObject } from 'react'
 import {
   Camera,
   Bot,
@@ -84,8 +84,17 @@ function launchPrompt(
   )
 }
 
+export type PreviewPosition = {
+  customAddress?: string
+  size: string
+  chosen?: Target
+  device?: string
+  capture?: { index: number; label: string }
+}
+
 export function ReviewPreview({
   v,
+  position,
   designKey,
   repository,
   reference,
@@ -96,6 +105,7 @@ export function ReviewPreview({
   children,
 }: {
   v: Review
+  position: RefObject<PreviewPosition | undefined>
   designKey: string
   repository?: string
   reference: number
@@ -108,8 +118,21 @@ export function ReviewPreview({
   const compare = view === 'compare'
   const visible = view === 'preview' || compare
   const suggested = v.targets?.length ? v.targets : [v.target]
-  const [index, select] = useState(0)
-  const [chosen, choose] = useState<Target>()
+  const [saved] = useState(() => position.current)
+  const [index, select] = useState(() => {
+    if (!saved?.chosen) return 0
+    // Another checkout can prepend a capture. Keep an older selection when
+    // its source still matches, then fall back to the chosen platform.
+    const capture = saved.capture
+    if (capture) {
+      const matches = (i: number) => sourceOf(v, i).label === capture.label
+      if (v.images[capture.index] && matches(capture.index)) return capture.index
+      const moved = v.images.findIndex((_, i) => matches(i))
+      if (moved >= 0) return moved
+    }
+    return v.images.findIndex((_, i) => sourceOf(v, i).target === saved.chosen)
+  })
+  const [chosen, choose] = useState<Target | undefined>(saved?.chosen)
   const source = sourceOf(v, index)
   const target = chosen ?? source.target
   const web = target === 'Web'
@@ -123,18 +146,22 @@ export function ReviewPreview({
       (repo) => repo.pushed || repo.phase === 'published' || repo.phase === 'publishing',
     )
   const capturing = busy === 'capture'
-  const [customAddress, setAddress] = useState<string>()
+  const [customAddress, setAddress] = useState(saved?.customAddress)
   const address = customAddress ?? v.previewUrl ?? 'http://localhost:5173'
-  const [size, chooseSize] = useState('reference')
+  const [size, chooseSize] = useState(saved?.size ?? 'reference')
   const [devices, setDevices] = useState<PreviewDevice[]>([])
-  const [device, selectDevice] = useState<string>()
+  const [device, selectDevice] = useState(saved?.device)
+  const shot = v.images[index]
+  useLayoutEffect(() => {
+    const capture = shot ? { index, label: source.label } : undefined
+    position.current = { customAddress, size, chosen, device, capture }
+  }, [position, customAddress, size, chosen, device, shot, index, source.label])
   const [checking, check] = useState(false)
   const [problem, warn] = useState('')
   const [revision, refresh] = useState(0)
   const [zoom, setZoom] = useState(false)
   const [dimensions, measure] = useState('')
   const [broken, setBroken] = useState(false)
-  const shot = v.images[index]
   const frame = v.references[reference]
   const canMatch =
     frame &&

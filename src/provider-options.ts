@@ -1,18 +1,11 @@
 // Shared by the composer and the provider process. An omitted or empty effort
 // requests the provider's default. No speed upgrade is requested by default.
 export type Subscription = 'Claude' | 'Codex' | 'Gemini'
+export const subscriptions: Subscription[] = ['Codex', 'Claude', 'Gemini']
 export type Api = 'OpenAI API' | 'Anthropic API' | 'Gemini API'
 export type Provider = Subscription | Api | 'Vibe' | 'OpenCode' | 'Copilot'
 export const apiNames: Api[] = ['OpenAI API', 'Anthropic API', 'Gemini API']
-export const providerNames: Provider[] = [
-  'Codex',
-  'Claude',
-  'Gemini',
-  'Copilot',
-  'OpenCode',
-  'Vibe',
-  ...apiNames,
-]
+export const providerNames: Provider[] = [...subscriptions, 'Copilot', 'OpenCode', 'Vibe', ...apiNames]
 export const isApi = (p: Provider): p is Api => apiNames.some((name) => name === p)
 // Extra harnesses can use account credits or external billing. Like API keys,
 // they require an explicit choice and must never carry over to a fresh chat.

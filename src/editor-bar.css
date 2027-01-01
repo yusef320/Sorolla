@@ -3,6 +3,8 @@
 .top,
 .spacing-review,
 .alignment-review {
+  --tool-size: var(--ui-control-size);
+  --tool-pad: 3px;
   --bar-width: var(--tool-size);
   --bar-inset: 12px;
   --bar-top: 9px;
@@ -33,7 +35,7 @@
 .top :is(.workspace-controls, .selected-tools) button {
   min-width: var(--bar-width);
   padding-inline: 0;
-  gap: 7px;
+  gap: 6px;
   font-size: 12.5px;
   font-weight: var(--ui-weight-medium);
 }
@@ -48,14 +50,14 @@
 
 /* A label needs more room than an icon to clear the round ends. */
 .top :is(.workspace-controls, .selected-tools) button:has(> span) {
-  padding-inline: 9px 11px;
+  padding-inline: 8px 9px;
 }
 
 .top .workspace-controls .design-actions::after {
   content: '';
   margin-inline: 3px;
   width: 1px;
-  height: 18px;
+  height: 16px;
   background: var(--ui-border);
 }
 .top .layer-count {

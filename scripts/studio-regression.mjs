@@ -3,6 +3,7 @@
 // No Electron app, account discovery, native clipboard, or live provider.
 import assert from 'node:assert/strict'
 import { build } from 'esbuild'
+import { rendererAssets } from './renderer-assets.mjs'
 import { chromium } from 'playwright-core'
 import JSZip from 'jszip'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
@@ -10,7 +11,7 @@ import { tmpdir } from 'node:os'
 import { basename, join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { screenshots as output } from './bundle.mjs'
-import { addDesign, fixtures } from './library-fixture.mjs'
+import { addDesign, fixtures, waitForSaved } from './library-fixture.mjs'
 import { firstReply, icon } from '../tests/fixtures/ember-system.mjs'
 
 const chrome = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'
@@ -31,12 +32,14 @@ function bridge() {
   const listen = () => () => {}
   window.studio = {
     load: async () => {
+      if (window.readTestLibrary) return window.readTestLibrary()
       // The suites below work on Forma. Pass library: '' for a first launch.
       if (!sessionStorage.getItem('studio') && window.fixtures.library)
         sessionStorage.setItem('studio', JSON.stringify(window.fixtures.library()))
       return sessionStorage.getItem('studio')
     },
-    save: async (data) => sessionStorage.setItem('studio', data),
+    save: async (data) =>
+      window.writeTestLibrary ? window.writeTestLibrary(data) : sessionStorage.setItem('studio', data),
     providers: async () => ({
       Codex: {
         available: true,
@@ -52,6 +55,9 @@ function bridge() {
       },
     }),
     onAction: listen,
+    onChatSearch: (handler) => {
+      window.studio.fixture.searchChats = handler
+    },
     onAccountSwitch: (handler) => {
       window.studio.fixture.switched = handler
     },
@@ -132,26 +138,43 @@ function bridge() {
   }
 }
 
+// Compile once per suite. Only immutable source bytes are shared, never
+// a browser process, account, profile or library.
+let renderer
+async function compileRenderer() {
+  const { outputFiles } = await build({
+    stdin: {
+      contents: `
+          import './src/index.tsx'
+          import { hasUnsavedChanges, saveError } from './src/store'
+          window.studio.fixture.isSaved = () => !hasUnsavedChanges()
+          window.studio.fixture.saveError = saveError
+        `,
+      resolveDir: process.cwd(),
+    },
+    bundle: true,
+    minify: true,
+    write: false,
+    outfile: 'app.js',
+    target: 'chrome138',
+    legalComments: 'external',
+    ...rendererAssets,
+  })
+  const files = new Map(outputFiles.map((file) => ['/' + basename(file.path), Buffer.from(file.contents)]))
+  files.set('/', readFileSync('src/index.html'))
+  files.set('/dc-frame.html', readFileSync('src/claude-design/frame.html'))
+  return files
+}
+
 /** library: 'forma' for the sample deck, or '' for the start screen of a new library. */
-export async function withStudio(run, { viewport = desktop, library = 'forma' } = {}) {
+export async function withStudio(
+  run,
+  { viewport = desktop, library = 'forma', clock = false, storage } = {},
+) {
   const temp = mkdtempSync(join(tmpdir(), 'sorolla-headless-'))
   let browser
   try {
-    const { outputFiles } = await build({
-      entryPoints: ['src/index.tsx'],
-      bundle: true,
-      minify: true,
-      write: false,
-      outfile: join(temp, 'app.js'),
-      target: 'chrome138',
-      legalComments: 'external',
-      loader: { '.jpg': 'dataurl', '.woff2': 'dataurl', '.png': 'dataurl', '.svg': 'dataurl' },
-    })
-    const files = new Map(
-      outputFiles.map((file) => ['/' + basename(file.path), Buffer.from(file.contents)]),
-    )
-    files.set('/', readFileSync('src/index.html'))
-    files.set('/dc-frame.html', readFileSync('src/claude-design/frame.html'))
+    const files = await (renderer ??= compileRenderer())
     browser = await chromium.launch({
       executablePath: chrome,
       headless: true,
@@ -191,16 +214,26 @@ export async function withStudio(run, { viewport = desktop, library = 'forma' } 
         contentType:
           pathname === '/' || pathname.endsWith('.html')
             ? 'text/html'
-            : pathname.endsWith('.js')
-              ? 'text/javascript'
-              : 'text/css',
+            : pathname.endsWith('.jpg')
+              ? 'image/jpeg'
+              : pathname.endsWith('.png')
+                ? 'image/png'
+                : pathname.endsWith('.js')
+                  ? 'text/javascript'
+                  : 'text/css',
       })
     })
     await context.addInitScript({ content: await fixtures(library) })
     await context.addInitScript(bridge)
     const page = await context.newPage()
+    if (storage) {
+      await page.exposeFunction('readTestLibrary', storage.load)
+      await page.exposeFunction('writeTestLibrary', storage.save)
+    }
     page.on('pageerror', (e) => errors.push(e.message))
     page.setDefaultTimeout(5000)
+    // Install before any canvas frames mount so they share the same clock.
+    if (clock) await page.clock.install()
     await page.goto(origin)
     await page.locator('.board iframe, .start').first().waitFor()
     mkdirSync(output, { recursive: true })
@@ -224,8 +257,7 @@ export async function withStudio(run, { viewport = desktop, library = 'forma' } 
       console.log(path)
     }
     const saved = async () => {
-      // Quick edits are saved together, up to 180 ms after the first one.
-      await page.waitForTimeout(300)
+      await waitForSaved(page)
       const state = await page.evaluate(async () => JSON.parse(await window.studio.load()))
       const w = state.projects.flatMap((p) => p.workspaces).find((w) => w.id === state.current)
       return {

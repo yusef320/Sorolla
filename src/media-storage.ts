@@ -1,6 +1,7 @@
 import type { State, Workspace, Design, Asset } from './model'
 
-const uuidPattern = /^[a-f0-9-]{36}$/
+// Only write a pointer for IDs the desktop media reader can resolve.
+const uuidPattern = /^[a-f\d]{8}-(?:[a-f\d]{4}-){3}[a-f\d]{12}$/
 
 // The actual file is written atomically by the main process before the queue
 // marks it ready. Keep edits, drafts and version history cheap to persist.
@@ -30,8 +31,19 @@ export function serializeState(state: State): string {
   const next = new WeakMap<object, string>()
   let budget = 24 * 1024 * 1024
   function leaf(value: object) {
-    const encoded = previous.get(value) ?? JSON.stringify(value)
-    if (encoded.length >= 512 && encoded.length <= budget && Object.isFrozen(value)) {
+    let encoded = previous.get(value)
+    if (encoded === undefined) {
+      if (budget < 512 || !Object.isFrozen(value)) return JSON.stringify(value)
+      // Freezing a frame or chat leaves its nested pins or messages mutable.
+      // Check descendants during encoding, once per new cache candidate.
+      let immutable = true
+      encoded = JSON.stringify(value, (_, child) => {
+        if (child && typeof child === 'object' && !Object.isFrozen(child)) immutable = false
+        return child
+      })
+      if (!immutable) return encoded
+    }
+    if (encoded.length >= 512 && encoded.length <= budget) {
       next.set(value, encoded)
       budget -= encoded.length
     }

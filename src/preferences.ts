@@ -26,6 +26,7 @@ export interface Preferences {
   defaultFavorite: string
   customInstructions: string
   includeHistory: boolean
+  relatedChats: boolean
   commandEnter: boolean
   projectFile: boolean
   automaticComments: boolean
@@ -49,6 +50,7 @@ export const preferenceDefaults: Readonly<Preferences> = Object.freeze({
   defaultFavorite: '',
   customInstructions: '',
   includeHistory: true,
+  relatedChats: true,
   commandEnter: false,
   projectFile: false,
   automaticComments: true,
@@ -117,6 +119,7 @@ function validate(input: Partial<Preferences>): Preferences {
     clean.defaultFavorite = selected.id
   for (const k of [
     'includeHistory',
+    'relatedChats',
     'commandEnter',
     'projectFile',
     'automaticComments',

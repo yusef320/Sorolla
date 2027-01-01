@@ -5,7 +5,9 @@ import { SystemQueue } from './SystemQueue'
 import { FollowUpDelivery } from './CommentQueue'
 import { ChatComposer, ChatFrame, ChatFeed, SystemWindow } from './ChatFrame'
 import { Mic, useVoice } from './Inputs'
-import { usePreferences } from './preferences'
+import { preferences, usePreferences } from './preferences'
+import { searchableAsk } from './chat-tools'
+import { folderChatSearch } from './related-chats'
 import { Markdown } from './SystemText'
 import { createPortal } from 'react-dom'
 import { Library } from './studio-icons'
@@ -52,7 +54,16 @@ import {
   type FollowUp,
   type Turn,
 } from './system-session'
-import { cleanError, current, edit, notice, save as saveLibrary, update, useDB } from './store'
+import {
+  cleanError,
+  current,
+  readWorkspace,
+  edit,
+  notice,
+  save as saveLibrary,
+  update,
+  useDB,
+} from './store'
 import {
   hasChanges,
   projectReadRequest,
@@ -730,6 +741,17 @@ function SystemWorkspace({
           ? 'My reply was not applied. ' + t.text
           : t.text + (t.after && !kept(t) ? ' (The user undid this.)' : ''),
       }))
+      // Library and project systems can be opened from several folders.
+      // Only a system owned by this folder has a single chat boundary.
+      const lookup =
+        persistent && !shared && folderChatSearch(w, undefined, prefs)
+          ? (query: string) => {
+              if (pending.current !== id) throw Error('Stopped')
+              const live = readWorkspace(w.id)
+              addActivity(id, { kind: 'tool', label: 'Searched folder chats', state: 'done' })
+              return live && folderChatSearch(live, undefined, preferences())?.(query)
+            }
+          : undefined
       const context = {
         nameChat,
         name: base.name,
@@ -768,8 +790,9 @@ function SystemWorkspace({
         ),
       }
       const { prompt, sent, available } = systemPrompt(context)
-      const askModel = (input: string) =>
-        window.studio.ask(
+      const askModel = searchableAsk((input: string) => {
+        if (pending.current !== id) throw Error('Stopped')
+        return window.studio.ask(
           id,
           route.provider,
           input,
@@ -777,6 +800,7 @@ function SystemWorkspace({
           blind ? [] : images.map((x) => x.data),
           route.options,
         )
+      }, lookup)
       let raw = await askModel(prompt)
       if (pending.current !== id) return
       const requested = projectReadRequest(raw, available)

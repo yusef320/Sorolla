@@ -15,7 +15,7 @@ import { filmRules, parseFilmEdit } from './film-plan'
 import { deviceMetrics, deviceSizes, devicesAllowed } from './device-metrics'
 import { textOnly } from './provider-options'
 import type { codingIntent } from './coding-handoff'
-import { readAnswer } from './answer-json'
+import { readAnswer, replyFields } from './answer-json'
 import type { Measurement } from './measure'
 export type SpacingContext = Measurement & { frame: string; design: string; spacingOnly: boolean }
 import { applyBrand } from './brand'
@@ -231,6 +231,7 @@ export function buildPrompt(
     for (const a of c.attachments ?? []) if (a.kind === 'image') visible.add(a.id)
     if (preferences?.includeHistory !== false) {
       for (const m of c.messages.slice(c.historyThrough ?? 0)) {
+        if (m.skipped) continue
         for (const id of m.imageIds ?? []) visible.add(id)
       }
       for (const ref of chatImages.values()) visible.add(assetRefs(ref)[0])
@@ -239,7 +240,7 @@ export function buildPrompt(
   }
   const conversation = c.messages
     .map((m, index) => ({ m, index, previous: index < (c.historyThrough ?? 0) }))
-    .filter(({ m }) => m.role !== 'error')
+    .filter(({ m }) => m.role !== 'error' && !(m.role === 'user' && m.skipped))
     .slice(preferences?.includeHistory === false ? -1 : -24)
     .map(({ m, index, previous }, i, all) => ({
       generatedImage: chatImages.get(index),
@@ -775,6 +776,8 @@ export function parseAnswer(
     if (!found) return { role: 'assistant', text }
     const data = found.value
     if (!object(data) || typeof data.answer !== 'string') throw Error('Missing answer.')
+    if (Object.keys(data).some((key) => !replyFields.has(key)))
+      throw Error('The reply included an unsupported action. Try again.')
     const suggested = suggestedTitle(data.title)
     const named = suggested ? { title: suggested } : {}
     const edits = data.edits ?? []

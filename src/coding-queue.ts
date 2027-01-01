@@ -1,7 +1,19 @@
 import { useSyncExternalStore } from 'react'
 import type { Review } from '../desktop/worktree'
 import { knownProvider } from './provider-status'
-import { chatContext, cleanError, current, update } from './store'
+import { preferences } from './preferences'
+import { folderChatSearch } from './related-chats'
+import { chatContext, cleanError, current, readWorkspace, update } from './store'
+
+// The coding tool never gets a transcript or a choice of folders. Resolve
+// the pinned coding chat again on each call, including after a tab switch.
+if (typeof window !== 'undefined')
+  window.studio?.onChatSearch?.((folder, key, query) => {
+    const w = readWorkspace(folder)
+    const chat = w?.chats.find((c) => c.id === key)
+    if (!w || !chat?.coding) return []
+    return folderChatSearch(w, chat, preferences())?.(query) ?? []
+  })
 
 type Message = { id: string; text: string }
 type Account = { activeProfile?: string; identity?: string }
@@ -132,7 +144,8 @@ export async function advanceCodingQueue(
   const q = codingQueues.get(key)
   const resume = intent !== 'automatic'
   if (!q || !q.items.length || q.sending || (q.paused && !resume)) return
-  const c = chatContext(q.folder, key, q.design)?.c
+  const context = chatContext(q.folder, key, q.design)
+  const c = context?.c
   const account = knownProvider(run.agent)
   const interrupted = [run, ...(run.repositories ?? [])].find(
     (r) => r.phase === 'stopped' || r.phase === 'failed',
@@ -164,7 +177,9 @@ export async function advanceCodingQueue(
   commit({ ...ready, paused: single && q.paused, items, sending })
   let result: Review
   try {
-    result = await window.studio.implementationAction(key, q.session, 'follow-up', sending.text)
+    const chatScope =
+      context && folderChatSearch(context.w, context.c, preferences()) ? q.folder : undefined
+    result = await window.studio.implementationAction(key, q.session, 'follow-up', sending.text, chatScope)
     if (
       result.id !== q.session ||
       result.turns.length !== run.turns.length + 1 ||

@@ -13,32 +13,28 @@ export function ImportDesign({
   busy,
 }: {
   close: () => void
-  choose: (file?: ImportSource) => void
+  choose: (read?: () => Promise<ImportSource>) => void
   error: string
   busy: boolean
 }) {
   const picker = useRef<HTMLInputElement>(null)
   const [over, setOver] = useState(false)
-  const [dropError, setDropError] = useState('')
 
   function drop(e: DragEvent) {
     e.preventDefault()
     setOver(false)
     if (busy) return
-    setDropError('')
     // Entries are only readable while the event is live.
     const entries = [...e.dataTransfer.items].flatMap((item) => item.webkitGetAsEntry?.() ?? [])
     const files = [...e.dataTransfer.files]
-    if (files.length === 1 && !entries.some((entry) => entry.isDirectory)) take(files)
-    else readEntries(entries).then(take, (error) => setDropError(error.message))
+    if (files.length && !entries.some((entry) => entry.isDirectory)) choose(() => take(files))
+    else choose(async () => take(await readEntries(entries)))
   }
-  function take(files: File[]) {
-    if (files.length === 1 && isImport(files[0].name)) return choose(files[0])
-    if (!files.some((f) => /\.html?$/i.test(f.name))) {
-      setDropError('Choose a Figma file, SVG, image, HTML, ZIP, .design bundle or a folder with HTML.')
-      return
-    }
-    void readFolder(files).then(choose, (error) => setDropError(error.message))
+  async function take(files: File[]) {
+    if (files.length === 1 && isImport(files[0].name)) return files[0]
+    if (!files.some((f) => /\.html?$/i.test(f.name)))
+      throw Error('Choose a Figma file, SVG, image, HTML, ZIP, .design bundle or a folder with HTML.')
+    return readFolder(files)
   }
 
   return (
@@ -71,16 +67,7 @@ export function ImportDesign({
             <span>Also supports Figma JSON, SVG, PNG, JPEG, WebP, GIF, AVIF and .design files</span>
           </div>
           <div className="import-actions">
-            <Btn
-              title="Choose file"
-              className="primary"
-              disabled={busy}
-              autoFocus
-              onClick={() => {
-                setDropError('')
-                choose()
-              }}
-            >
+            <Btn title="Choose file" className="primary" disabled={busy} autoFocus onClick={() => choose()}>
               {busy && <SpinnerGap size={15} aria-hidden="true" />}
               Choose file
             </Btn>
@@ -95,17 +82,16 @@ export function ImportDesign({
             aria-label="Design folder"
             {...{ webkitdirectory: '' }}
             onChange={(e) => {
-              setDropError('')
               const files = [...(e.target.files ?? [])]
               e.target.value = ''
-              if (files.length) take(files)
+              if (files.length) choose(() => take(files))
             }}
           />
         </div>
-        {!busy && (dropError || error) && <div role="alert">{dropError || error}</div>}
+        {!busy && error && <div role="alert">{error}</div>}
         <p>Figma layers convert locally. For Claude Design, use the exported ZIP to keep interactions.</p>
       </div>
-      <Btn title="Close" aria-label="Back to new chat" onClick={close} disabled={busy}>
+      <Btn title="Close" aria-label="Back to new chat" onClick={close}>
         Back to new chat
       </Btn>
     </div>

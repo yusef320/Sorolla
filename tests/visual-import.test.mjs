@@ -3,11 +3,35 @@ import assert from 'node:assert/strict'
 import { build } from 'esbuild'
 import { withStudio } from '../scripts/studio-regression.mjs'
 
+test('Reopening exported HTML keeps the phone viewport', async () => {
+  await withStudio(async ({ page, click, saved }) => {
+    await page.evaluate(() => {
+      window.studio.importFile = async () => ({
+        name: 'Gallery.html',
+        data: new TextEncoder().encode(
+          '<head><meta name="sorolla-size" content="390x844"></head><body><h1>Gallery</h1></body>',
+        ),
+      })
+    })
+    await click('Import design', page.locator('.sidebar'))
+    await click('Choose file', page.locator('.import-drop'))
+    await page
+      .locator('.board iframe')
+      .first()
+      .contentFrame()
+      .getByRole('heading', { name: 'Gallery' })
+      .waitFor()
+    const [frame] = (await saved()).d.frames
+    assert.deepEqual([frame.w, frame.h], [390, 844])
+  })
+})
+
 test('visual imports stay local and render in the studio canvas', async (t) => {
   const bundle = await build({
     stdin: {
       resolveDir: process.cwd(),
-      contents: "export * from './src/visual-import';export {normalize,renderHTML} from './src/html'",
+      contents:
+        "export * from './src/visual-import';export {normalize,renderHTML,renderFrames} from './src/html'",
     },
     format: 'iife',
     globalName: 'visual',
@@ -30,6 +54,31 @@ test('visual imports stay local and render in the studio canvas', async (t) => {
   <text x="15" y="80" fill="white">Sunrise</text>
 </svg>`
     const art = await read(artwork)
+    await t.test(
+      'missing local media blocks only affected exports, including after a preview',
+      async () => {
+        const result = await page.evaluate(async () => {
+          const generated = 'abababab-1234-1234-1234-123456789012'
+          const id = 'media-' + generated
+          const asset = { id, generated, data: '@media(' + generated + ')' }
+          const assets = Object.freeze([asset])
+          const frame = { name: 'Intro', html: '<video src="&#64;asset(' + id + ')"></video>' }
+          const preview = visual.renderHTML(frame, assets)
+          const error = await visual.renderFrames([frame], assets).then(
+            () => '',
+            (e) => e.message,
+          )
+          const [other] = await visual.renderFrames([{ html: '<p>Outro</p>' }], assets)
+          asset.data = 'data:video/mp4;base64,AAAA'
+          const [recovered] = await visual.renderFrames([frame], assets)
+          return { preview, error, other, recovered }
+        })
+        assert.doesNotMatch(result.preview, /<video|@media\(/)
+        assert.match(result.error, /Intro.*missing/i)
+        assert.match(result.other, /Outro/)
+        assert.match(result.recovered, /data:video\/mp4;base64,AAAA/)
+      },
+    )
     await t.test('editable geometry, text, gradients and CSS survive normalization', async () => {
       const { design, assets, warnings } = art
       const [frame] = design.frames

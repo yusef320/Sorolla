@@ -582,6 +582,9 @@
 .impl-review .wd-path:hover {
   background: var(--ui-subtle);
 }
+.impl-review .wd-path:focus-visible {
+  outline-offset: -2px;
+}
 .wd-path[aria-expanded='true'] svg:first-child {
   transform: rotate(90deg);
 }
@@ -597,11 +600,13 @@
   tab-size: 2;
   overflow-wrap: anywhere;
 }
-.wd-split > div:not(.wd-header) {
+.wd-split > div:not(.wd-header, .wd-block),
+.wd-split > .wd-block > div:not(.wd-header) {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
-.wd-split > div > :nth-child(2) {
+.wd-split > div:not(.wd-block) > :nth-child(2),
+.wd-split > .wd-block > div > :nth-child(2) {
   border-left: 1px solid var(--ui-border);
 }
 .wd-line {
