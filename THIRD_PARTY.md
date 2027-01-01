@@ -16,6 +16,10 @@ The build reads the dependency inputs that contributed bytes to the renderer, ma
 - The four optional sample photographs come from [Unsplash](https://unsplash.com/license). [Florence](https://unsplash.com/photos/florence-cityscape-with-duomo-cathedral-at-sunrise-zMFxCtkn9vI), [lake](https://unsplash.com/photos/brown-house-near-body-of-water-zAjdgNXsMeg), [ridge](https://images.unsplash.com/photo-1470071459604-3b5ec3a7fe05) and [coast](https://images.unsplash.com/photo-1533105079780-92b9be482077) can also appear in exported designs. Their own terms continue to apply.
 - Provider CLIs are separate downloads. Users can request installation in Settings or supply their own copy. Managed Vibe setup also downloads uv, Python and the locked Python packages. Their account terms, model output terms, credits and logos are independent of Sorolla's code license.
 
+## README artwork
+
+The [Alpine guide preview](docs/images/alpine-guide.jpg) features photographs by [Finn Semmer](https://www.pexels.com/photo/hiker-at-tre-cime-di-lavaredo-in-autumn-36806795/), [Oskar Gross](https://www.pexels.com/photo/hiking-trail-in-the-majestic-dolomites-italy-34341420/), [Jędrzej Koralewski](https://www.pexels.com/photo/man-hiking-in-the-mountains-13696891/) and [Artem Yellow](https://www.pexels.com/photo/hiker-in-yellow-coat-exploring-snowy-italian-alps-32279189/) under the [Pexels license](https://www.pexels.com/license/).
+
 ## Engineering references
 
 The [reference list](GUIDE.md#references-and-credits) records the T3 Code, Orca and design workflow material consulted for interaction patterns, CLI behavior and import formats. These projects are outside the build inputs. The pinned references have their own [T3 Code license](https://github.com/pingdotgg/t3code/blob/146d4b690b0a8f9b92916c4ae0b991fcd708c31e/LICENSE) and [Orca license](https://github.com/stablyai/orca/blob/f0403374a4652fcd510c4ae5f1c89725b72f52a3/LICENSE). Write Sorolla's integrations against documented protocols. Keep third-party source, visual designs, sample archives and tests out of this repository unless their origin and permissions have been reviewed.
